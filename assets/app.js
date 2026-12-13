@@ -689,6 +689,7 @@ function openExam(idx){
     const idx = PAPERS.indexOf(p), c = el("button", "pc"); c.type = "button"; c.style.setProperty("--c", col);
     const no = el("span", "no", label), tx = el("span"); tx.append(el("b", "", sub), el("small", "", (p.mins || "") + " min · " + (metaOf(p, "Total") || "")));
     const st = prog(p.title); if (st){ tx.append(el("span", "tag" + (st === "done" ? " done" : ""), st === "done" ? "✓ Done" : "Opened")); }
+    try { const rr = JSON.parse(localStorage.getItem("studyspace-results-v1") || "{}")[p.title]; if (rr) tx.append(el("span", "tag done", "Exam best " + (rr.best || rr.pct) + "%")); } catch (e) {}
     c.append(no, tx); c.onclick = () => openMock(idx); return c; }
 
   if (PAGE === "home"){
@@ -729,7 +730,7 @@ function openExam(idx){
       const pg = $q("papergrid"), fg = $q("fullgrid"); pg.replaceChildren(); fg.replaceChildren(); pg.style.setProperty("--c", col); fg.style.setProperty("--c", col);
       units.forEach((p, i) => pg.append(mkcard(p, i + 1, topicOf(p), col)));
       old.forEach(k => { const p = PAPERS[k]; if (p) pg.append(mkcard(p, "★", p.title.replace(/^.*?–\s*/, ""), col)); });
-      full.forEach((p, i) => fg.append(mkcard(p, i + 1, "Full mock " + (i + 1), col)));
+      full.forEach((p, i) => fg.append(mkcard(p, i + 1, "Exam Set " + (i + 1) + " · full syllabus", col)));
       const all = units.concat(old.map(k => PAPERS[k]).filter(Boolean), full), nd = all.filter(p => prog(p.title) === "done").length;
       const pr = $q("prog"); pr.replaceChildren(); if (all.length){ const bar = el("span", "bar"), ii = el("i"); ii.style.width = Math.round(nd / all.length * 100) + "%"; bar.append(ii);
         const rs = el("button", "linkbtn", "Reset my progress"); rs.onclick = () => { if (confirm("Clear the progress saved in this browser?")){ window.__prog.reset(); drawPapers(); } };
