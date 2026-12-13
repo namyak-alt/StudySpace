@@ -572,6 +572,7 @@ function openExam(idx){
   const Qs = PAPER.sections.flatMap(s => s.items.filter(i => i.t === "q"));
   const totals = {}; for (const q of Qs) for (const [c, m] of q.c) totals[c] = (totals[c] || 0) + m;
   const total = Object.values(totals).reduce((a, b) => a + b, 0);
+  let usedSecs = null;
   clearInterval(timer);
   box.hidden = false; box.replaceChildren(); box.classList.add("exam");
   const back = () => openMock(idx);
@@ -625,14 +626,36 @@ function openExam(idx){
       window.__exconf = false; clearInterval(timer); save(); mark(s.ans, false); };
     sb.onclick = submit; sb2.onclick = submit; upd(); tick(); timer = setInterval(tick, 1000); box.scrollIntoView({block: "start"}); }
 
+  // ---- Submission file for the teacher
+  function fname(ext){ return ("Answers " + PAPER.title).replace(/[^A-Za-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim() + "." + ext; }
+  function esc(x){ return String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function give(name, type, text){ const b = new Blob([text], {type}); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); a.remove(); }
+  function submission(ans, nameVal, got){
+    const when = new Date().toLocaleString(), used = usedSecs == null ? "" : Math.floor(usedSecs / 60) + " min " + (usedSecs % 60) + " s";
+    let sc = null; if (got){ sc = 0; for (const k in got) sc += got[k]; }
+    const rows = Qs.map(q => { const mx = q.c.reduce((a, c) => a + c[1], 0); const g = got ? q.c.reduce((a, c) => a + (got[q.n + "|" + c[0]] || 0), 0) : null; return {n: q.n, x: q.x, a: ans[q.n] || "", mx, g}; });
+    const txt = [PAPER.title, "Student: " + (nameVal || "(not entered)"), "Date: " + when, used ? "Time used: " + used + " of " + PAPER.mins + " min" : "", "Answered: " + rows.filter(r => r.a).length + " of " + rows.length,
+      got ? "Self-marked score: " + sc + " / " + total + " (the student’s own marking; teacher to check)" : "", "", "----------------------------------------", ""]
+      .concat(rows.flatMap(r => ["Q" + r.n + " [" + r.mx + " marks" + (r.g != null ? ", self-marked " + r.g : "") + "]", r.x, "ANSWER: " + (r.a || "(no answer)"), ""])).filter((v, i, arr) => v !== "" || arr[i - 1] !== "").join("\n");
+    const html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>" + esc(PAPER.title) + "</title><style>body{font:15px/1.5 Arial,sans-serif;max-width:800px;margin:24px auto;padding:0 16px;color:#111}h1{font-size:20px}.m{color:#555}.q{border-top:1px solid #ccc;padding:10px 0;page-break-inside:avoid}.a{white-space:pre-wrap;background:#f4f4f8;padding:8px;border-radius:6px;margin-top:6px}</style></head><body><h1>" + esc(PAPER.title) + "</h1><p class=\"m\">Student: <b>" + esc(nameVal || "(not entered)") + "</b><br>Date: " + esc(when) + (used ? "<br>Time used: " + esc(used) + " of " + PAPER.mins + " min" : "") + "<br>Answered: " + rows.filter(r => r.a).length + " of " + rows.length + (got ? "<br>Self-marked score: <b>" + sc + " / " + total + "</b> (the student’s own marking; teacher to check)" : "") + "</p>" +
+      rows.map(r => "<div class=\"q\"><b>Q" + esc(r.n) + "</b> <span class=\"m\">[" + r.mx + " marks" + (r.g != null ? ", self-marked " + r.g : "") + "]</span><div>" + esc(r.x) + "</div><div class=\"a\">" + esc(r.a || "(no answer)") + "</div></div>").join("") + "<p class=\"m\">Created with Studyspace (unofficial practice). Use your browser’s Print to save as PDF.</p></body></html>";
+    return {txt, html}; }
+  function subPanel(ans, getGot){
+    const d = el("div", "exsubmit"); d.append(el("h3", "", "📤 Send your answers to your teacher"), el("p", "note", "Download a copy of what you wrote. Nothing is uploaded: the file is made on your device, then you send it to your teacher yourself."));
+    const nm = el("input"); nm.type = "text"; nm.placeholder = "Your name (optional, goes in the file only)"; nm.setAttribute("aria-label", "Your name"); nm.className = "exname"; nm.maxLength = 60;
+    const r = el("div", "row"), b1 = el("button", "go", "⬇ Download answers (.txt)"), b2 = el("button", "", "⬇ Download as printable page (.html)");
+    b1.onclick = () => give(fname("txt"), "text/plain;charset=utf-8", submission(ans, nm.value.trim(), getGot()).txt);
+    b2.onclick = () => give(fname("html"), "text/html;charset=utf-8", submission(ans, nm.value.trim(), getGot()).html);
+    r.append(b1, b2); d.append(nm, r); return d; }
+
   // ---- 3. Self-marking
   function mark(ans, timeUp){
-    clearInterval(timer); lsDel(KEY); box.replaceChildren();
+    clearInterval(timer); { const sv = lsGet(KEY); if (sv && sv.end) usedSecs = Math.max(0, Math.min(PAPER.mins * 60, Math.round((Math.min(Date.now(), sv.end) - (sv.end - PAPER.mins * 60000)) / 1000))); } lsDel(KEY); box.replaceChildren();
     const loading = el("p", "", "Loading the model answers…"); box.append(loading);
     loadAnswers(A => {
       box.replaceChildren(); const key = A && A[PAPER.title];
       const head = el("div", "ph"); head.append(el("h3", "", "Marking: " + PAPER.title), el("div", "", (timeUp ? "Time is up. Your paper was submitted. " : "Paper submitted. ") + "Now mark your own work honestly. Give a mark only when your answer makes the same point as the model answer."));
-      box.append(head);
+      box.append(head); box.append(subPanel(ans, () => null));
       if (!key){ box.append(el("p", "note", "Model answers aren’t available for this paper yet, so it can’t be marked here. Ask your teacher to check your answers."));
         const b = el("button", "", "← Back to the paper"); b.onclick = back; box.append(b); return; }
       const got = {}; const sum = el("div", "exsum");
@@ -671,10 +694,9 @@ function openExam(idx){
     box.append(el("h3", "sec", weak.length ? "Where you lost the most marks" : "Full marks. Well done!"));
     for (const w of weak){ const d = el("div", "exweak"); d.append(el("b", "", "Q " + w.n + " (lost " + w.lost + " of " + w.mx + ")"), el("div", "", w.x)); box.append(d); }
     box.append(el("p", "note", "This is your own marking, so it is a guide, not a grade. Studyspace does not award IB grades. Ask your teacher to check your marking."));
-    const row = el("div", "row"), again = el("button", "go", "Try again"), dl = el("button", "", "Download my answers"), bk = el("button", "", "← Back to the paper");
+    const row = el("div", "row"), again = el("button", "go", "Try again"), bk = el("button", "", "← Back to the paper");
     again.onclick = () => openExam(idx); bk.onclick = back;
-    dl.onclick = () => { const L = [PAPER.title, "Score: " + score + " / " + total + " (" + pct + "%)", ""]; for (const q of Qs){ L.push("Q" + q.n + ": " + q.x, "My answer: " + (ans[q.n] || "(none)"), ""); } const b = new Blob([L.join("\n")], {type: "text/plain"}); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "My answers.txt"; a.click(); };
-    row.append(again, dl, bk); box.append(row); box.scrollIntoView({block: "start"}); }
+    row.append(again, bk); box.append(subPanel(ans, () => got)); box.append(row); box.scrollIntoView({block: "start"}); }
 }
 
 /* ===== page logic ===== */
