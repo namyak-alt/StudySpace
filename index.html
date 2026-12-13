@@ -23,13 +23,24 @@ button.go{background:var(--ac);color:var(--ai);border-color:var(--ac)}
 #log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
 .m{padding:10px 14px;border-radius:14px;background:var(--pn);max-width:92%;align-self:flex-start;white-space:pre-wrap}
 .me{background:var(--ac);color:var(--ai);align-self:flex-end}
-#chips{display:flex;flex-wrap:wrap;gap:6px}form{display:flex;gap:8px}input{flex:1;min-width:0}
+#chips{display:flex;flex-wrap:wrap;gap:6px;max-height:130px;overflow-y:auto}form{display:flex;gap:8px}input{flex:1;min-width:0}
+
+#paper{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:18px;margin-top:16px;scroll-margin-top:70px}
+.ph h3{margin:0}.pm{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:2px 12px;margin:8px 0;font-size:.9rem}
+.sec{border-bottom:2px solid var(--ac);margin:20px 0 8px;padding-bottom:4px}.pp{white-space:pre-wrap}
+.nb{background:#fbfbf6;color:#222;border-left:10px solid #555;border-radius:8px;padding:10px 14px;margin:8px 0;font-family:"Segoe Print","Comic Sans MS",cursive;white-space:pre-wrap;background-image:repeating-linear-gradient(transparent 0 25px,#bcd9ee 25px 26px)}
+.nb .pg{text-align:right;font-style:italic}.sr{border:1px solid var(--ln);background:var(--hero);border-radius:10px;padding:10px 14px;margin:8px 0;white-space:pre-wrap}
+.q{display:grid;grid-template-columns:52px 1fr auto;gap:8px;padding:10px 0;border-bottom:1px solid var(--ln)}.qb{white-space:pre-wrap}
+.cs{display:flex;flex-direction:column;gap:3px}.chip{background:var(--hero);border-radius:999px;padding:1px 10px;font-size:.8rem;text-align:center;border:1px solid var(--ln)}
+.hint[hidden]{display:none}.hint{background:var(--hero);border-radius:10px;padding:8px 12px;margin-top:6px}.qb button{margin-top:6px;padding:3px 10px}
+@media print{header,#fab,#chat,.hero,#subjects,#tools,#about,footer,#mocks>h2,#mocks>p,#mocks>button,.row,.qb button,.hint{display:none!important}#paper{border:0}}
 </style></head><body>
-<header><b>Studyspace</b><nav><a href="#subjects">Subjects</a><a href="#tools">Tools</a><a href="#about">About</a></nav></header>
+<header><b>Studyspace</b><nav><a href="#subjects">Subjects</a><a href="#mocks">Mock exam</a><a href="#tools">Tools</a><a href="#about">About</a></nav></header>
 <section class="hero"><h1>MYP revision, with a chatbot</h1>
 <p>Original practice papers, hints, flashcards and quizzes for all eight MYP subject groups. Ask the chatbot to guide you.</p>
 <button class="go" data-ask="help">Start chatting</button></section>
 <section id="subjects"><h2>Subjects</h2><div class="grid" id="grid"></div><div id="reader" hidden></div></section>
+<section id="mocks"><h2>Full mock exams</h2><p>Full papers in a school-exam layout: sections, question numbers and criteria marks. Original questions, unit-based.</p><div class="row"><button class="go" data-mock="0">Humanities: general Mock 1</button><button class="go" data-mock="1">Humanities: Industrialization</button><button class="go" data-mock="2">Humanities: Civil rights and protest</button><button class="go" data-mock="3">Maths: Reasoning with data</button></div><div id="paper" hidden></div></section>
 <section id="tools"><h2>Study tools</h2><div class="grid">
 <div class="tool"><h3>Flashcards</h3><p>Flip and Next through command terms.</p><button class="go" data-ask="flashcards">Start</button></div>
 <div class="tool"><h3>Quiz</h3><p>One question at a time with feedback.</p><button class="go" data-ask="quiz me">Start</button></div>
@@ -54,10 +65,16 @@ const TERMS = [
 ["Evaluate","Weigh strengths and limitations, then reach a judgement."],["Suggest","Propose a possible answer or idea that fits the situation."]];
 const ALIAS = {"language and literature":/literature|english|lang ?lit/,"language acquisition":/acquisition|french|spanish|hindi/,"individuals and societies":/individuals|societies|history|geography|humanities/,"sciences":/science|biology|chemistry|physics/,"mathematics":/math/,"arts":/\barts?\b|music|drama/,"physical and health education":/physical|phe|health|sport/,"design":/design/};
 const shuffle = a => a.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+let profile = {year: null, subj: null, unit: null}, stage = "year";
+const YEARS = ["MYP 1","MYP 2","MYP 3","MYP 4","MYP 5"];
 let mode = "idle", fc = 0, flip = false, quiz = null, subj = null, hint = 0;
 function say(t, me){ const d = document.createElement("div"); d.className = "m" + (me ? " me" : ""); d.textContent = t; log.append(d); log.scrollTop = me ? log.scrollHeight : d.offsetTop - log.offsetTop - 8; }
 function setChips(list){ chips.replaceChildren(); for (const c of list){ const b = document.createElement("button"); b.type = "button"; b.textContent = c; b.onclick = () => send(c); chips.append(b); } }
-const HOME = ["Flashcards","Quiz me","Command terms","Practice paper","Years 1-3","About MYP"];
+const HOME = ["Flashcards","Quiz me","Command terms","Practice paper","Topic cards","Unit overview","Full mock exam","About MYP","Change year/subject"];
+function askYear(){ profile.unit = null; stage = "year"; mode = "idle"; setChips(YEARS); return "Which MYP year are you in? (MYP 1 to 5)"; }
+function ready(){ stage = "done"; setChips(HOME);
+  const y = profile.year, s = profile.subj;
+  const un = unitList()[profile.unit]; return "Great, " + s + " in MYP " + y + (un ? ", unit: " + un.t : "") + ". " + (un ? "Type unit overview or topic cards. " : "") + (y >= 4 ? "I have original mock papers for you (type Practice paper)." : "I have short starter questions for you (type Practice paper).") + " I can also run flashcards, a quiz or explain command terms."; }
 function cardMsg(){ return "🃏 Card " + (fc + 1) + " of " + TERMS.length + "\n\n" + (flip ? TERMS[fc][1] : TERMS[fc][0] + "\n\nThink first, then press Flip."); }
 function qMsg(){ const it = quiz.items[quiz.i]; quiz.opts = shuffle([it, ...shuffle(TERMS.filter(t => t !== it)).slice(0, 3)]); quiz.done = false; setChips(quiz.opts.map(o => o[0])); return "❓ Question " + (quiz.i + 1) + " of " + quiz.items.length + "\n\nWhich command term means: " + it[1]; }
 function paper(s, n){ subj = s; hint = 0; mode = "practice"; setChips(["Hint", "Stop"]);
@@ -66,6 +83,18 @@ function reply(raw){
   const t = raw.toLowerCase().trim();
   if (/\b(write|do|complete|solve)\b.*\b(my|this)\b.*(essay|assignment|assessment|homework|report)|\bgive me the answers?\b/.test(t))
     return "I can’t complete assessed work or give ready-to-submit answers, but I can explain ideas, give original practice and hints. Want a practice paper or a quiz?";
+  if (/change (year|subject|grade)|^restart$/.test(t)) return askYear();
+  if (stage === "year"){ const m = t.match(/^(?:myp\s*|year\s*|grade\s*)?([1-5])$/); if (m){ profile.year = +m[1]; stage = "subject"; setChips(SUBJ.map(s => s[0].toUpperCase() + s.slice(1))); return "MYP " + m[1] + ". Which subject group do you want help with?"; } }
+  if (stage === "subject"){ const s0 = SUBJ.find(s => ALIAS[s] && ALIAS[s].test(t)); if (s0 && !/mock|paper|hint/.test(t)){ profile.subj = s0; subj = s0; profile.unit = null; if (UNITS[s0]) return askUnit(); return ready(); } }
+  if (stage === "unit"){ const L = unitList(); if (t === "skip"){ return ready(); } let k = L.findIndex(u => u.t.toLowerCase() === t); const m = t.match(/^\d+$/); if (k < 0 && m && L[m[0] - 1]) k = m[0] - 1; if (k >= 0){ profile.unit = k; return ready(); } }
+  if (mode === "ucards" && uc){ const term = uc.u.x[uc.i];
+    if (t === "flip"){ setChips(["Got it", "Review again", "Stop"]); return "Explain “" + term + "” in your own words, add one example, then check your class notes.\n\nDid you get it?"; }
+    if (t === "got it" || t === "review again"){ if (t === "review again") uc.review.push(term); uc.i++;
+      if (uc.i >= uc.u.x.length){ mode = "idle"; setChips(HOME); return "🎉 Finished " + uc.u.t + ".\n" + (uc.review.length ? "Review these again:\n- " + uc.review.join("\n- ") : "You marked every topic as got it. Try a quiz or practice paper next."); }
+      return ucMsg(); } }
+  if (/change unit/.test(t)){ if (!profile.subj || !UNITS[profile.subj]) return "Choose a subject first. Type change subject."; return askUnit(); }
+  if (/unit overview|my unit/.test(t)){ const u = unitList()[profile.unit]; if (!u) return profile.subj && UNITS[profile.subj] ? askUnit() : "Tell me your subject first. Type change subject."; return overview(u) + "\n\n" + UNIT_NOTE; }
+  if (/topic cards?|unit cards?|revise (my )?unit/.test(t)) return startUC();
   if (/^(stop|menu|home|exit|help)$/.test(t)){ mode = "idle"; setChips(HOME); return "Okay! What would you like to do? Try flashcards, a quiz, command terms or a practice paper."; }
   if (mode === "cards" && /^(flip|show|answer)$/.test(t)){ flip = !flip; return cardMsg(); }
   if (mode === "cards" && /^(next|n)$/.test(t)){ fc = (fc + 1) % TERMS.length; flip = false; return cardMsg(); }
@@ -78,12 +107,20 @@ function reply(raw){
   if (/\bhints?\b/.test(t)){ if (!subj) return "Open a practice paper first, for example: science mock 2.";
     const h = D.H[subj]; if (hint >= h.length) return "That was the last hint. Try your answer, then check it with your teacher. I can give a different parallel example once your teacher approves one.";
     return "💡 Hint " + (hint + 1) + " of " + h.length + ": " + h[hint++]; }
-  const found = SUBJ.find(s => ALIAS[s] && ALIAS[s].test(t));
+  if (/industrial\w*.*mock|mock.*industrial/.test(t)){ document.getElementById("close").click(); openMock(1); return "I’ve opened the Industrialization unit mock on the page."; }
+  if (/civil.*mock|mock.*civil|protest.*mock/.test(t)){ document.getElementById("close").click(); openMock(2); return "I’ve opened the Civil rights and protest unit mock on the page."; }
+  if (/(data|statistics?).*mock|mock.*(data|statistics?)|maths? mock exam/.test(t)){ document.getElementById("close").click(); openMock(3); return "I’ve opened the Maths Reasoning with data unit mock on the page."; }
+  if (/full mock|mock (test|exam)|humanities mock|exam paper/.test(t)){ document.getElementById("close").click(); openMock(0); return "I’ve opened a full practice paper on the page. Others are available there too: Industrialization, Civil rights and protest, and Maths Reasoning with data. Each has criteria marks, a timer and hints."; }
+  const explicit = SUBJ.find(s => ALIAS[s] && ALIAS[s].test(t));
+  let found = explicit;
+  if (!found && profile.subj && /mock|paper|practice|starter|years?/.test(t)) found = profile.subj;
   if (/years? ?1\s?(-|to|–)\s?3|starter/.test(t)){
     if (!found){ setChips(SUBJ.map(s => "Years 1-3 " + s)); return "Which subject? Pick one below."; }
     return "Short starters for " + found + " (replace [brackets] with your approved class content):\n\n" + D.S[found].map(r => r[0] + " · " + r[1] + ": " + r[2]).join("\n\n"); }
-  if (found && /mock|paper|practice|assessment/.test(t) || (found && /\b[1-5]\b/.test(t))) return paper(found, (t.match(/\b[1-5]\b/) || ["1"])[0]);
-  if (/practice|paper|mock/.test(t)){ setChips(SUBJ.map(s => s + " mock 1")); return "Pick a subject for a practice paper."; }
+  if (found && (explicit || profile.year >= 4) && (/mock|paper|practice|assessment/.test(t) || /\b[1-5]\b/.test(t))) return paper(found, (t.match(/\b[1-5]\b/) || ["1"])[0]);
+  if (/practice|paper|mock/.test(t)){ if (profile.subj && profile.year < 4){ return "Short starters for " + profile.subj + " (replace [brackets] with your approved class content):\n\n" + D.S[profile.subj].map(r => r[0] + " · " + r[1] + ": " + r[2]).join("\n\n"); }
+    if (profile.subj){ setChips([1,2,3,4,5].map(n => profile.subj + " mock " + n)); return "Which mock paper for " + profile.subj + "?"; }
+    setChips(SUBJ.map(s => s + " mock 1")); return "Pick a subject for a practice paper."; }
   if (/command terms?|table/.test(t) && !TERMS.some(x => t.includes(x[0].toLowerCase() + " mean"))) return "Command terms\n\n" + TERMS.map(x => x[0] + ": " + x[1]).join("\n");
   const term = TERMS.find(x => new RegExp("\\b" + x[0].toLowerCase() + "\\b").test(t));
   if (term) return term[0] + ": " + term[1] + "\n\nWant a flashcard or quiz on command terms?";
@@ -92,8 +129,78 @@ function reply(raw){
 }
 function send(text){ if (!text.trim()) return; say(text, true); say(reply(text)); }
 document.getElementById("f").onsubmit = e => { e.preventDefault(); const t = inp.value; inp.value = ""; send(t); };
-say("Hi! I’m the Studyspace chatbot. I can run flashcards, quizzes, explain command terms and open practice papers with hints.");
-setChips(HOME);
+say("Hi! I’m the Studyspace chatbot. I’ll tailor practice to your MYP year and subject.");
+say(askYear());
+
+const UNITS = {
+"language acquisition":[
+{t:"Technology and the media",kc:"Communication",gc:"Scientific and technical innovation",soi:"New technologies help us communicate with different audiences and learn new things.",x:["Social media: pros and cons for wellbeing","Cyberbullying","Impact and challenges of mobile technology","Current issues and past events","Internet and online language tools"]},
+{t:"Education and the world of work",kc:"Communication",gc:"Fairness and development",soi:"We convey messages to particular audiences to promote education based on solidarity and tolerance.",x:["Jobs and chores for pocket money","Applying for a job: skills, interests, conventions","Expressing an opinion and making arguments","Causes of unemployment","Work from home and entrepreneurship","Job interview, letter of application, résumé","School life, values of education, bullying","Comparing past and present school; personal diaries"]}],
+"language and literature":[
+{t:"Haunted Ink",kc:"Creativity",gc:"Personal and cultural expression",soi:"Creators use character and setting to express their craft.",x:["Origins of the Gothic","Gothic themes: terror, the supernatural, madness, death and decay","Setting and atmosphere","Character archetypes","Pathetic fallacy and symbolism","Unreliable narrator and framing narrative","Foreshadowing and dramatic irony","Sound devices: alliteration, assonance","Imagery","Syntax for suspense","Podcast script writing and review writing","Direct and indirect speech","Punctuation: dashes, ellipses, semicolons"]},
+{t:"Voices without borders",kc:"Perspective",gc:"Orientation in space and time",soi:"Changes in context may lead to the expression of different perspectives.",x:["Migration versus forced displacement","Push and pull factors","Youth voices and first-person testimony","Narrative techniques: polyphonic testimony, code-switching","Themes: home versus exile, resilience, hope","Figurative language","Rhetorical appeals: ethos, logos, pathos","Repetition and anaphora","Reported speech; active and passive voice","Modal verbs and conditionals","Proposal writing","Opinion and feature articles"]}],
+"mathematics":[
+{t:"Numerical and abstract reasoning",kc:"Form",gc:"Identities and relationships",soi:"Exploring the form of inequalities shows how change and simplification represent and solve real-world relationships.",x:["Representing and solving inequalities","Compound and double inequalities","Extended: geometric sequences"]},
+{t:"Thinking with models",kc:"Relationships",gc:"Globalization and sustainability",soi:"Understanding relationships in models lets us analyse how systems change over time.",x:["Exponential functions and horizontal asymptotes","Algorithms","Transformations of quadratic functions","Extended: domain and range; rational functions","Shapes of cubic, rational, trigonometric and logarithmic graphs","Networks and weighted networks"]},
+{t:"Spatial reasoning",kc:"Relationships",gc:"Scientific and technical innovation",soi:"Generalising relationships between measurements leads to better models and methods.",x:["Metric conversions","Volume, surface area and nets","y = mx + c, gradients and intercepts","Parallel and perpendicular gradients","Distance, midpoint and gradient formulae","Rotation about a point","Similarity and congruence","Isometric transformations, enlargements, tessellations","Extended: enlargement by a rational factor"]},
+{t:"Reasoning with data",kc:"Relationships",gc:"Globalization and sustainability",soi:"Analysing and representing data uncovers relationships that inform our understanding of global trends.",x:["Sampling and misinterpreting data","Scatter graphs, box-and-whisker plots, cumulative frequency","Lines of best fit and correlation","Mean, median, mode, quartiles, percentiles","Interquartile range","Sets and Venn diagrams","Probability: tree diagrams, sample space","Mutually exclusive and combined events","Relative frequency","Extended: histograms, standard deviation, conditional probability"]}],
+"individuals and societies":[
+{t:"Why do individuals form social groups?",kc:"Time, place and space",gc:"Orientation in space and time",soi:"Individuals can change the world they inherit, but must understand how societies and environments depend on each other.",x:["Maslow’s hierarchy of needs","Economic systems for allocating scarce resources","Equality versus equity","Norms and values","Cultural diffusion","Social media and society","Impacts of social groups"]},
+{t:"Industrialization and technological development",kc:"Change",gc:"Scientific and technical innovation",soi:"Change due to industrialization is the cause of innovation and revolution in technology.",x:["Meaning of industrialization","Important discoveries","Pros and cons","Why it began in Europe","Types of industrialization","Impact on technology, society and the economy"]},
+{t:"Standards of living and a fairer world through trade",kc:"Global interactions",gc:"Fairness and development",soi:"Global trade brings global responsibilities to make a future for all.",x:["Economic growth and the poverty cycle","Growth indicators","International development","Trade agreements","Globalization","Economic agents: consumers, governments, banks, firms","Classifying firms and why firms grow"]},
+{t:"Civil rights and social protest",kc:"Change",gc:"Fairness and development",soi:"Civil rights and protest movements have led to significant changes in fairness and equality.",x:["Segregation in the southern states","Voting rights and Jim Crow laws","Situation in the northern states","Legal action","The Ku Klux Klan","Little Rock Central High School, 1957","Direct action and the Montgomery Bus Boycott"]},
+{t:"Sustainable management",kc:"System",gc:"Scientific and technical innovation",soi:"Sustainable living in future urban communities needs new ideas to reduce human impact.",x:["Ecosystems","Renewable and non-renewable resources","Conservation and wildlife protection","Resource management","Sustainable management of urban systems","Natural environments: deserts, forests, grasslands, tundra","Urbanization in a global perspective","Strategies for urban environmental management"]},
+{t:"War and peace",kc:"Global interactions",gc:"Orientation in space and time",soi:"Significant global events of the past connect to our present and affect our future.",x:["Key terms","Why there were two world wars","Total war and its impact","Attempts at peacemaking","Long-term causes of the First World War","Short-term causes of the First World War"]}],
+"sciences":[
+{t:"Physics: Physical quantities",kc:"Relationship",gc:"Scientific and technological innovation",x:["Scalars and vectors","Measurement tools","Errors and uncertainties"]},
+{t:"Physics: Movement and forces",kc:"Change",gc:"Orientation in space and time",x:["Distance and displacement","Speed and velocity","Acceleration and equations of motion","Speed–time graphs","Stopping and braking distance","Contact and non-contact forces","Newton’s laws","Pressure"]},
+{t:"Physics: Work, power and energy",kc:"System",gc:"Globalisation and sustainability",x:["Work and power","Efficiency","Energy transfer and transformation","Conservation of energy","Energy sources and fuels"]},
+{t:"Physics: Thermal physics",kc:"System",gc:"Globalisation and sustainability",x:["Conduction, convection, radiation","Evaporation and condensation","Kinetic theory and gas laws"]},
+{t:"Physics: Waves and light",kc:"Change",gc:"Scientific and technical innovation",x:["Reflection and refraction","Diffraction","Sound","Electromagnetic spectrum"]},
+{t:"Physics: Electricity",kc:"System",gc:"Scientific and technical innovation",x:["Static electricity","Current, voltage, resistance","Electrical power","Electromagnetic induction","AC and DC generation","Transformers and transmission"]},
+{t:"Physics: Atomic, nuclear and space physics",kc:"Relationship",gc:"Scientific and technical innovation",x:["Atomic models","Alpha, beta, gamma radiation","Half-life","Solar system and planets","Life cycle of a star","Big Bang theory"]},
+{t:"Chemistry: Organic chemistry",kc:"Relationship",gc:"Globalization and sustainability",x:["Hydrocarbons and homologous series","Naming organic compounds","Alkanes and alkenes","Isomers","Crude oil and cracking","Polymerization","Plastics and their impact"]},
+{t:"Chemistry: Pharmaceutical calculations",kc:"Relationships",gc:"Fairness and development",x:["Mole concept","Reacting masses and limiting reactant","Percentage yield and atom economy","Empirical formula","Concentration and titration","Acids, bases and salts"]},
+{t:"Chemistry: Redox reactions",kc:"Change",gc:"Scientific and technical innovation",x:["Extraction of metals from ores","Electrolysis of molten ionic compounds","Cells and batteries","Rechargeable battery development"]},
+{t:"Chemistry: Designing new materials",kc:"Systems",gc:"Personal and cultural expression",x:["Modernist cuisine and molecular gastronomy","Smart materials and hydrogels","Properties of nitinol","The nanoworld"]},
+{t:"Biology: Coordinated systems in plants and animals",kc:"System",gc:"Scientific and technological innovations",x:["Hormones in plants and animals","Human and plant reproduction","Immune system and vaccination","Factors affecting human health"]},
+{t:"Biology: Ecology and human impacts",kc:"Relationship",gc:"Globalisation and sustainability",x:["Habitat, population, community, ecosystem","Food chains and webs","Energy flow","Carbon and nitrogen cycles","Human impacts: greenhouse emissions, deforestation","Eutrophication and non-biodegradable plastics","Endangered species and conservation"]},
+{t:"Biology: Biotechnology",kc:"System",gc:"Scientific and technological innovation",x:["Industrial-scale enzyme production","Genetic modification","Genome mapping","Cloning"]},
+{t:"Biology: Biomolecules",kc:"Change",gc:"Scientific and technical innovation",x:["Biomolecules","Cellular chemical reactions","Enzymes","Photosynthesis"]},
+{t:"Biology: Cell functions, senses and receptors",kc:"Systems",gc:"Orientation in space and time",x:["Cell functions","Nutrition and digestion","Receptors and senses"]},
+{t:"Biology: Energy and respiration",kc:"Change",gc:"Scientific and technical innovation",x:["Energy transfer","Cell respiration","Aerobic and anaerobic respiration","Food chains and webs"]},
+{t:"Biology: Patterns and inheritance",kc:"Relationships",gc:"Orientation in space and time",x:["DNA","Genome mapping and applications","Mitosis and meiosis","Reproduction and life cycles"]},
+{t:"Biology: Movement and transport",kc:"Change",gc:"Fairness and development",x:["Diffusion and osmosis","Tropisms","Transpiration and translocation","Gas exchange","Transport systems"]},
+{t:"Biology: Evidence, health and disease",kc:"Evidence",gc:"Scientific and technical innovations",x:["Using evidence to make decisions","Factors affecting human health","Vaccination"]}],
+"physical and health education":[
+{t:"PHE overview (general, from the IB subject brief)",kc:"Change, communication, relationships",gc:"Identities and relationships",soi:"Being physically active and making informed choices supports a balanced, healthy life.",x:["Aims: use inquiry, take part effectively, build positive relationships","At least half of teaching time is physical activity","Related concepts: energy, balance, refinement","Knowing and understanding: explaining PHE knowledge and terms","Planning for performance: setting goals and designing a plan","Applying and performing: carrying out skills and strategies","Reflecting and improving performance: evaluating and setting next steps","Physical and psychological dimensions of performance","Social responsibility and positive relationships","Optional eAssessment: an ePortfolio"]}],
+"design":[
+{t:"Designing for dignity",kc:"Development",gc:"Identities and relationships",soi:"Helping others navigate challenges can foster a sense of dignity.",x:["Application development for a specific client","Classes and data structures for real-world problems","Developing user interfaces (console-based)","Testing and debugging","Documenting code and writing user manuals","Project ideas: assistive devices, adaptive clothing or equipment, mobility aids","Project ideas: games, accessible recipes and meals, accessible building modifications","Objectives A to D: inquiring and analysing, developing ideas, creating the solution, evaluating"]},
+{t:"Data-driven design",kc:"Communities",gc:"Orientation in space and time",soi:"Perspectives from different communities can influence ideas in real time.",x:["Python recap: functions, control structures, error handling","Databases: tables, records, fields, primary and foreign keys","Relational database basics","Using SQLite with Python","CRUD operations: create, read, update, delete","Database design and entity-relationship diagrams","Integrating databases in Python apps","Validating inputs, avoiding SQL injection, securing information","User guides, README files and deployment","Collecting user feedback and reflecting on sustainable solutions"]}],
+"arts":[
+{t:"The art of connection",kc:"Communication",gc:"Orientation in space and time",soi:"Art reflects interconnectedness across space and time.",x:["Shared human experiences across cultures and time","Researching artists, artworks and movements","Developing concepts through sketches and studies","Experimenting with techniques and materials","Community art exhibition"]},
+{t:"Art speaks out",kc:"Aesthetics",gc:"Personal and cultural expression",soi:"Artists draw attention to human impact on the environment.",x:["Environmental issues in art","Research and case studies","Nature-inspired designs with eco messages","Composition"]},
+{t:"Indian miniature",kc:"Culture",gc:"Orientation in space and time",soi:"Artists use cultural styles and symbolic representation to tell stories and preserve heritage.",x:["Mughal, Rajasthani, Pahari and Deccan styles","Fine brush control","Natural pigments","Borders and flat perspective","Reflection and evaluation"]},
+{t:"e-Portfolio",kc:"Final portfolio",gc:"",soi:"",x:["Finishing task 4","Creating the final 30-page e-portfolio"]}]};
+const UNIT_NOTE = "Based on your school’s MYP 5 unit overviews for 2026–27. Check them with your teacher.";
+function unitList(){ return UNITS[profile.subj] || []; }
+function overview(u){ return u.t + "\nKey concept: " + u.kc + (u.gc ? "\nGlobal context: " + u.gc : "") + (u.soi ? "\nStatement of inquiry: " + u.soi : "") + "\n\nWhat you study:\n- " + u.x.join("\n- ") + "\n\nType topic cards to test your recall."; }
+let uc = null;
+function ucMsg(){ setChips(["Flip", "Stop"]); return "🧠 Topic " + (uc.i + 1) + " of " + uc.u.x.length + " · " + uc.u.t + "\n\n" + uc.u.x[uc.i] + "\n\nCan you explain it? Think first, then press Flip."; }
+function startUC(){ const u = unitList()[profile.unit]; if (!u) return "Pick a unit first. Type change unit."; mode = "ucards"; uc = {u, i: 0, review: []}; return ucMsg(); }
+function askUnit(){ stage = "unit"; const L = unitList(); setChips(L.map(u => u.t).concat("Skip")); return "Which unit are you working on in " + profile.subj + "? Pick one, or Skip."; }
+function unitsView(s){
+  const r = $("reader"); r.hidden = false; r.replaceChildren();
+  const h = document.createElement("h3"); h.textContent = cap(s) + " · units"; r.append(h);
+  const L = UNITS[s]; if (!L){ r.append(document.createTextNode("No unit overview for this subject yet.")); return; }
+  L.forEach((u, i) => { const c = document.createElement("div"); c.className = "sc"; c.style.marginTop = "8px";
+    const t = document.createElement("h3"); t.textContent = (i + 1) + ". " + u.t; const p = document.createElement("div"); p.className = "paper"; p.textContent = overview(u).replace("\n\nType topic cards to test your recall.", "");
+    const b = document.createElement("button"); b.className = "go"; b.textContent = "Test my recall in the chatbot";
+    b.onclick = () => { profile.year = profile.year || 5; profile.subj = s; subj = s; profile.unit = i; stage = "done"; openChat(); say(startUC()); };
+    c.append(t, p, b); r.append(c); });
+  const n = document.createElement("p"); n.className = "note"; n.textContent = UNIT_NOTE; r.append(n);
+  r.scrollIntoView({behavior: "smooth", block: "start"});
+}
 
 const $ = id => document.getElementById(id);
 function openChat(msg){ $("chat").classList.add("open"); $("fab").hidden = true; if (msg) send(msg); inp.focus(); }
@@ -118,7 +225,171 @@ for (const s of SUBJ){
   const row = document.createElement("div"); row.className = "row";
   for (const n of ["1","2","3","4","5"]) if (D.P[s + "|" + n]){ const b = document.createElement("button"); b.textContent = "Mock " + n; b.onclick = () => reader(s, n); row.append(b); }
   if (D.S[s]){ const b = document.createElement("button"); b.textContent = "Years 1–3"; b.onclick = () => reader(s, "y"); row.append(b); }
+  if (UNITS[s]){ const u = document.createElement("button"); u.textContent = "Units"; u.onclick = () => unitsView(s); row.append(u); }
   const a = document.createElement("button"); a.className = "go"; a.textContent = "Ask the chatbot"; a.onclick = () => openChat(s + " mock 1"); row.append(a);
   c.append(row); grid.append(c);
 }
+const PAPER = {
+ title: "Integrated humanities – Practice Mock 1", sub: "MYP 5 · Individuals and societies",
+ meta: [["Grade","Year 5"],["Criteria","A 20 · B 20 · C 20 · D 20"],["Total","80 points"],["Suggested time","135 minutes"]],
+ sections: [
+ {h: "Section 1", items: [
+  {t:"p", x:"As part of their research project, a group of MYP Year 5 students in Pune investigated the impact of a local ban on single-use plastic bags on street vendors.\nStatement of Inquiry: Environmental policies change livelihoods at local levels.\nThe students had three weeks. One student kept notes about how they carried out the investigation. You will be asked to evaluate their investigation process."},
+  {t:"q", n:"1.1", x:"Identify one stakeholder affected by the ban.", c:[["A",1]]},
+  {t:"q", n:"1.2", x:"Outline one reason why governments introduce bans on single-use plastics.", c:[["A",1]]},
+  {t:"note", pg:"Page 1", x:"Week 1: We chose this research question:\n“How has the plastic bag ban affected the daily income of vegetable vendors in our neighbourhood market?”\nWe interviewed five vendors from one lane of the market.\nWe asked:\n- Has the ban changed how you sell?\n- Do you think the ban is a good idea?"},
+  {t:"note", pg:"Page 2", x:"Week 2: Findings from the interviews\n- All five vendors have sold vegetables for over ten years.\n- Three vendors said cloth bags cost them more money.\n- One vendor said customers now buy less because they forget their bags.\n- Two vendors said there is less rubbish outside their stalls.\n- One vendor said, “The ban is unfair to everyone.”"},
+  {t:"note", pg:"Page 3", x:"Week 3: We found this on a city environment blog, published in 2019 (no author named):\n“Cities with bans saw a drop in plastic litter.”"},
+  {t:"q", n:"1.3", x:"Evaluate their investigation process.", c:[["B",6]]},
+  {t:"p", x:"You have been asked to investigate how urbanization has changed life in your country. You have been given this statement of inquiry:\n“Urbanization has changed how people live around the world.”"},
+  {t:"q", n:"1.4", x:"Formulate a clear and focused research question to help you investigate the statement of inquiry.", c:[["B",2]]},
+  {t:"q", n:"1.5", x:"Justify why your research question is worthy of investigation.", c:[["B",3]]},
+  {t:"q", n:"1.6", x:"State one primary source and one secondary source you would use for your investigation.", c:[["B",2]]},
+  {t:"q", n:"1.7", x:"Identify two people you would interview to broaden your investigation.", c:[["B",2]]},
+  {t:"q", n:"1.8", x:"Outline the information you would gather from one of the people you identified.", c:[["B",1]]}]},
+ {h: "Section 2", items: [
+  {t:"p", x:"Your Geography club is making a short podcast about water scarcity. You must write the script to explain to one stakeholder how they could help reduce water scarcity in a country of your choice.\nStakeholders you can choose from:\nHouseholds · Farmers · Industries · Governments"},
+  {t:"q", n:"2.1", x:"Your script must:", b:["include an introduction and a conclusion","inform, engage and convince so that your ideas lead the stakeholder into action","include two ways in which the stakeholder could help"], c:[["A",5],["C",4],["D",2]]},
+  {t:"q", n:"2.2", x:"The campaign for women’s right to vote in Britain included different strategies. Some groups used peaceful, constitutional methods such as petitions and meetings, while others argued that more forceful direct action was needed.\nDiscuss the contrasting perspectives on peaceful campaigning versus direct action within the suffrage movement.\nIn your essay, you must:", b:["use a wide range of relevant subject-specific terminology in context","show detailed knowledge and understanding through developed explanations and historical examples","interpret the perspectives of key groups or people and the effects of their chosen strategies","make well-supported arguments about how these approaches shaped the movement","structure your essay effectively and reference historical evidence clearly"], c:[["A",4],["B",2],["C",4],["D",2]]},
+  {t:"p", x:"Examine the three sources below, which show different people’s access to water."},
+  {t:"src", l:"Source A", x:"A photograph of a long queue of people with plastic pots waiting at a single public tap in a crowded neighbourhood, while a delivery truck fills a private tank at a nearby apartment tower."},
+  {t:"src", l:"Source B", x:"A photograph from the early 1900s of villagers collecting water from a shared well, with a landlord’s private garden visible behind a wall."},
+  {t:"src", l:"Source C", x:"A modern photograph of a residential complex with a lawn sprinkler running at noon, beside a street where residents carry water in buckets."},
+  {t:"q", n:"2.3", x:"Using these sources, discuss how they reflect inequality in access to resources between different social groups. In your response, evaluate the impact of these divisions on community cohesion. You must communicate your ideas as a structured analytical report suitable for a humanities journal, using a wide range of humanities terminology in context.", c:[["A",3],["B",2],["C",6],["D",2]]},
+  {t:"q", n:"2.4", x:"Rapid urbanization brings both opportunities and challenges for development.\nDiscuss how urbanization can create both opportunities and challenges for people and the environment. In your response, evaluate its overall impact on sustainable development. Use precise humanities terminology and a formal academic style.", c:[["A",6],["C",6],["D",2]]}]},
+ {h: "Section 3", items: [
+  {t:"p", x:"Read the source carefully and answer the question below."},
+  {t:"src", l:"Source A", x:"A fictional excerpt written for this practice paper, in the style of a letter from a Manchester mill owner to a local newspaper in 1844:\n“Sir, I read with alarm the proposal to shorten the working day in our mills. The hands are fed, housed and kept from idleness by my employment. Should Parliament interfere, the cotton trade will move abroad and those who now have bread will have none. These agitators know nothing of commerce.”"},
+  {t:"q", n:"3.1", x:"Evaluate the value and limitations of Source A for a historian studying attitudes to factory reform in 1840s Britain.", c:[["D",4]]},
+  {t:"q", n:"3.2", x:"In your response, explicitly analyse how the origin, purpose, value and limitation of the source affect its historical reliability and usefulness.", c:[["D",8]]}]}]};
+const nb = (pg, x) => ({t:"note", pg, x}), qq = (n, x, c, b) => ({t:"q", n, x, c, b}), pp = x => ({t:"p", x}), sr = (l, x) => ({t:"src", l, x});
+const HM = [["Grade","Year 5"],["Criteria","A 20 · B 20 · C 20 · D 20"],["Total","80 points"],["Suggested time","135 minutes"]];
+const REQ = ["use a wide range of relevant subject-specific terminology in context","show detailed knowledge and understanding through developed explanations and historical examples","interpret different perspectives and the effects of the strategies used","make well-supported arguments","structure your essay effectively and reference historical evidence clearly"];
+const PAPER2 = {title:"Integrated humanities – Unit mock: Industrialization and technological development", sub:"MYP 5 · Individuals and societies · Original practice paper", meta:HM, mins:135, sections:[
+ {h:"Section 1", items:[
+  pp("As part of their research project, a group of MYP Year 5 students investigated how the arrival of the railway changed a fictional town called Millbrook.\nStatement of Inquiry: Industrialization has changed how goods are made, moved and sold.\nThe students had three weeks. One student kept notes about their process. You will be asked to evaluate their investigation process."),
+  qq("1.1","Identify one stakeholder who benefited from industrialization.",[["A",1]]),
+  qq("1.2","Outline one reason why industrialization began in Europe.",[["A",1]]),
+  nb("Page 1","Week 1: Our research question:\n“How did the railway change work in Millbrook?”\nWe visited the town museum and asked four volunteers about local history.\nQuestions we asked:\n- What jobs existed before the railway?\n- Was the railway a good thing?"),
+  nb("Page 2","Week 2: What the volunteers told us\n- Two volunteers said the railway brought new jobs.\n- One said local carters lost work.\n- One said the town grew quickly and became crowded.\n- All four volunteers were born after 1960."),
+  nb("Page 3","Week 3: We found this on a railway fan blog (no date, no author):\n“The railway made Millbrook rich and everyone was happy.”"),
+  qq("1.3","Evaluate their investigation process.",[["B",6]]),
+  pp("You have been asked to investigate how industrialization changed the lives of ordinary people. You have been given this statement of inquiry:\n“Industrialization has changed how goods are made and who makes them.”"),
+  qq("1.4","Formulate a clear and focused research question to help you investigate the statement of inquiry.",[["B",2]]),
+  qq("1.5","Justify why your research question is worthy of investigation.",[["B",3]]),
+  qq("1.6","State one primary source and one secondary source you would use for your investigation.",[["B",2]]),
+  qq("1.7","Identify two people you would interview to broaden your investigation.",[["B",2]]),
+  qq("1.8","Outline the information you would gather from one of the people you identified.",[["B",1]])]},
+ {h:"Section 2", items:[
+  pp("Your local museum is creating an audio guide about the Industrial Revolution. You must write the script to explain to one group of visitors how one invention changed society.\nGroups you can choose from:\nSchool students · Factory owners · Workers’ families · Local government"),
+  qq("2.1","Your script must:",[["A",5],["C",4],["D",2]],["include an introduction and a conclusion","inform, engage and convince so that your ideas lead the group into action","include two ways in which the invention changed society"]),
+  qq("2.2","Historians disagree about whether industrialization improved or worsened life for workers in the nineteenth century.\nDiscuss the contrasting perspectives on how industrialization affected workers’ living and working conditions.\nIn your essay, you must:",[["A",4],["B",2],["C",4],["D",2]],REQ),
+  pp("Examine the three sources below, which show different effects of industrialization."),
+  sr("Source A","A photograph of crowded terraced houses beside a smoking mill chimney, with washing hung between narrow streets."),
+  sr("Source B","A chart showing a town’s cotton cloth output rising from 2 million metres in 1800 to 40 million metres in 1850 (invented figures)."),
+  sr("Source C","A poster advertising a new steam railway, with the slogan “Cheaper, faster travel for all” and a low ticket price."),
+  qq("2.3","Using these sources, discuss how they reflect both the benefits and the costs of industrialization. In your response, evaluate the impact on society. You must communicate your ideas as a structured analytical report suitable for a humanities journal, using a wide range of humanities terminology in context.",[["A",3],["B",2],["C",6],["D",2]]),
+  qq("2.4","Industrialization changed technology, the economy and the environment.\nDiscuss how industrialization affected both the economy and the environment. In your response, evaluate its overall impact on innovation. Use precise humanities terminology and a formal academic style.",[["A",6],["C",6],["D",2]])]},
+ {h:"Section 3", items:[
+  pp("Read the source carefully and answer the question below."),
+  sr("Source A","A fictional diary entry written for this practice paper, in the style of a railway engineer in 1846:\n“Another mile of track laid today. The villagers watch in wonder, though some curse us for taking their fields. I confess I care little for their grumbling. This iron road will carry coal, cloth and men faster than any horse, and the nation shall be the richer.”"),
+  qq("3.1","Evaluate the value and limitations of Source A for a historian studying how people reacted to new railways in the 1840s.",[["D",4]]),
+  qq("3.2","In your response, explicitly analyse how the origin, purpose, value and limitation of the source affect its historical reliability and usefulness.",[["D",8]])]}]};
+const PAPER3 = {title:"Integrated humanities – Unit mock: Civil rights and social protest", sub:"MYP 5 · Individuals and societies · Original practice paper", meta:HM, mins:135, sections:[
+ {h:"Section 1", items:[
+  pp("As part of their research project, a group of MYP Year 5 students investigated the effects of the Montgomery Bus Boycott.\nStatement of Inquiry: Protest movements can change laws and attitudes.\nThe students had three weeks. One student kept notes about their process. You will be asked to evaluate their investigation process."),
+  qq("1.1","Identify one group of people who took part in the boycott.",[["A",1]]),
+  qq("1.2","Outline one reason why segregation was challenged in the 1950s.",[["A",1]]),
+  nb("Page 1","Week 1: Our research question:\n“To what extent did the boycott end bus segregation?”\nWe used two websites and one library book.\nWe wrote a timeline of the events."),
+  nb("Page 2","Week 2: What we found\n- The boycott lasted over a year.\n- Many people walked or shared car rides.\n- A court ruling later said segregated buses were unlawful.\n- Both websites told us the boycott was a complete success."),
+  nb("Page 3","Week 3: We found a video on a social media channel (anonymous account, 2021) that said:\n“The boycott fixed everything overnight.”"),
+  qq("1.3","Evaluate their investigation process.",[["B",6]]),
+  pp("You have been asked to investigate how protest has changed society. You have been given this statement of inquiry:\n“Protest movements can change laws and attitudes.”"),
+  qq("1.4","Formulate a clear and focused research question to help you investigate the statement of inquiry.",[["B",2]]),
+  qq("1.5","Justify why your research question is worthy of investigation.",[["B",3]]),
+  qq("1.6","State one primary source and one secondary source you would use for your investigation.",[["B",2]]),
+  qq("1.7","Identify two people you would interview to broaden your investigation.",[["B",2]]),
+  qq("1.8","Outline the information you would gather from one of the people you identified.",[["B",1]])]},
+ {h:"Section 2", items:[
+  pp("Your school is holding an assembly on protest and change. You must write a short speech for one audience, persuading them that peaceful protest can create fairness in society.\nAudiences you can choose from:\nStudents · Teachers · Parents · Local leaders"),
+  qq("2.1","Your speech must:",[["A",5],["C",4],["D",2]],["include an introduction and a conclusion","inform, engage and convince so that your ideas lead the audience into action","include two examples of how protest led to change"]),
+  qq("2.2","Before the 1960s, campaigners against segregation in the United States used different methods, including court cases and direct action such as boycotts.\nDiscuss the contrasting views on whether legal action or direct action did more to challenge segregation.\nIn your essay, you must:",[["A",4],["B",2],["C",4],["D",2]],REQ),
+  pp("Examine the three sources below, which relate to segregation and change."),
+  sr("Source A","A photograph from 1957 of nine students walking up the steps of a high school, escorted by soldiers, while a crowd shouts nearby."),
+  sr("Source B","A photograph of a bus with a sign marking separate seating areas, with passengers standing at the back while seats at the front are empty."),
+  sr("Source C","A table (invented figures) showing registered Black voters in one county: 1960 – 4%; 1970 – 52%."),
+  qq("2.3","Using these sources, discuss how they reflect inequality and resistance. In your response, evaluate the impact of protest and legal change on fairness in society. You must communicate your ideas as a structured analytical report suitable for a humanities journal, using a wide range of humanities terminology in context.",[["A",3],["B",2],["C",6],["D",2]]),
+  qq("2.4","Protest movements have used marches, boycotts, court cases and speeches to seek change.\nDiscuss how protest movements helped to change both laws and attitudes. In your response, evaluate their overall impact on fairness and equality. Use precise humanities terminology and a formal academic style.",[["A",6],["C",6],["D",2]])]},
+ {h:"Section 3", items:[
+  pp("Read the source carefully and answer the question below."),
+  sr("Source A","A fictional newspaper editorial written for this practice paper, in the style of a southern city paper in 1956:\n“The bus boycott is an unwise disturbance of the peace. Our city has long managed its affairs in an orderly manner, and outside agitators now threaten that order. Cooler heads should seek a calm solution through the courts rather than disruption in the streets.”"),
+  qq("3.1","Evaluate the value and limitations of Source A for a historian studying attitudes to the boycott in 1956.",[["D",4]]),
+  qq("3.2","In your response, explicitly analyse how the origin, purpose, value and limitation of the source affect its historical reliability and usefulness.",[["D",8]])]}]};
+const PAPER4 = {title:"Mathematics – Unit mock: Reasoning with data", sub:"MYP 5 · Mathematics · Original practice paper", meta:[["Grade","Year 5"],["Criteria","A 24 · B 12 · C 12 · D 12"],["Total","60 points"],["Suggested time","90 minutes"]], mins:90, sections:[
+ {h:"Section 1 – Knowing and understanding", items:[
+  pp("Eight students recorded how many minutes they took to travel to school:"),
+  sr("Data","12, 15, 15, 18, 20, 22, 25, 33"),
+  qq("1.1","Calculate the mean travel time.",[["A",2]]),
+  qq("1.2","Find the median travel time.",[["A",2]]),
+  qq("1.3","State the mode.",[["A",1]]),
+  qq("1.4","Find the lower quartile, upper quartile and interquartile range.",[["A",3]]),
+  pp("In a class of 30 students, 18 play football, 12 play basketball and 5 play both."),
+  qq("1.5","Draw a Venn diagram for this information, then find the probability that a student chosen at random plays neither sport.",[["A",3]]),
+  pp("The probability of rain on Saturday is 0.3. The probability of rain on Sunday is 0.4. The two days are independent."),
+  qq("1.6","Draw a tree diagram and calculate the probability that it rains on exactly one of the two days.",[["A",4]]),
+  qq("1.7","Explain what is meant by mutually exclusive events and give one example from rolling a fair die.",[["A",2]]),
+  qq("1.8","Two classes have the same median score but class P has a much larger interquartile range than class Q. Describe what this tells you about the two classes.",[["A",3]]),
+  pp("The universal set is U = {1, 2, 3, …, 12}. Set A is the multiples of 3. Set B is the even numbers."),
+  qq("1.9","List the elements of A ∩ B, A ∪ B and A′ (the complement of A).",[["A",4]])]},
+ {h:"Section 2 – Investigating patterns", items:[
+  pp("A teacher recorded the hours each student revised and their test score (out of 100):"),
+  sr("Table","Hours revised: 1, 2, 3, 4, 5, 6, 7\nTest score:     42, 48, 55, 59, 66, 70, 78"),
+  qq("2.1","Plot a scatter graph of hours revised (x-axis) against test score (y-axis).",[["B",2]]),
+  qq("2.2","Describe the correlation shown by your graph.",[["B",1],["C",1]]),
+  qq("2.3","Draw a line of best fit and use it to estimate the score of a student who revised for 4.5 hours.",[["B",2]]),
+  qq("2.4","Explain why your line may not predict the score of a student who revised for 15 hours.",[["B",2],["C",2]]),
+  qq("2.5","A student says, “Revising more hours causes higher test scores.” Evaluate this claim using the data.",[["B",3],["C",3]]),
+  qq("2.6","Suggest one other factor that could affect test scores and describe how you could collect data to test it.",[["B",2]])]},
+ {h:"Section 3 – Applying mathematics in real life", items:[
+  pp("The school council wants to know how students travel to school. A student surveys only the students who arrive at the main gate between 8:00 and 8:10 a.m."),
+  qq("3.1","Explain one problem with this sampling method.",[["D",3],["C",1]]),
+  qq("3.2","Describe a better sampling method for the council to use.",[["D",3],["C",1]]),
+  pp("The council then surveys 100 students using your better method:"),
+  sr("Results","Walk: 24 · Bus: 36 · Bike: 18 · Car: 22"),
+  qq("3.3","Find the relative frequency of students who cycle, and draw a bar chart of the results.",[["D",2],["C",1]]),
+  qq("3.4","Write a short report (about six sentences) for the principal. Use at least two statistics, make one recommendation and state one limitation of the survey.",[["D",4],["C",3]])]}]};
+const PAPERS = [PAPER, PAPER2, PAPER3, PAPER4];
+const TERM_NAMES = TERMS.map(t => t[0]);
+function qHint(x){ const w = (x.match(/[A-Za-z]+/g) || []).find(a => TERM_NAMES.includes(cap(a.toLowerCase())) ); const t = w && TERMS.find(r => r[0].toLowerCase() === w.toLowerCase());
+  return (t ? "Command term – " + t[0] + ": " + t[1] + "\n\n" : "") + "Check the criteria and marks. Aim for about one clear point for each mark, then reread the question to make sure you answered it."; }
+let timer = null;
+function openMock(i){
+  const PAPER = PAPERS[typeof i === "number" ? i : 0];
+  const box = $("paper"); box.hidden = false; box.replaceChildren();
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const head = el("div", "ph"); head.append(el("h3", "", PAPER.title), el("div", "", PAPER.sub));
+  const meta = el("div", "pm"); for (const [k, v] of PAPER.meta) meta.append(el("div", "", k + ": " + v)); head.append(meta);
+  const bar = el("div", "row"), tm = el("b", "", PAPER.mins + ":00"); let left = PAPER.mins * 60;
+  const st = el("button", "go", "Start timer"); st.onclick = () => { clearInterval(timer); timer = setInterval(() => { left--; tm.textContent = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0"); if (left <= 0) clearInterval(timer); }, 1000); };
+  const pr = el("button", "", "Print"); pr.onclick = () => window.print(); bar.append(st, tm, pr); head.append(bar); box.append(head);
+  for (const s of PAPER.sections){
+    box.append(el("h3", "sec", s.h));
+    for (const it of s.items){
+      if (it.t === "p") box.append(el("p", "pp", it.x));
+      else if (it.t === "note"){ const n = el("div", "nb"); n.append(el("div", "pg", it.pg), el("div", "", it.x)); box.append(n); }
+      else if (it.t === "src"){ const n = el("div", "sr"); n.append(el("b", "", it.l + ": "), el("span", "", it.x)); box.append(n); }
+      else { const q = el("div", "q"); q.append(el("b", "qn", "Q " + it.n));
+        const body = el("div", "qb"); body.append(el("div", "", it.x));
+        if (it.b){ const ul = el("ul"); for (const b of it.b) ul.append(el("li", "", b)); body.append(ul); }
+        const hb = el("button", "", "Hint"), ho = el("div", "hint"); ho.hidden = true; ho.textContent = qHint(it.x);
+        hb.onclick = () => { ho.hidden = !ho.hidden; }; body.append(hb, ho);
+        const cs = el("div", "cs"); for (const [c, m] of it.c) cs.append(el("span", "chip", c + " " + m));
+        q.append(body, cs); box.append(q); }
+    }
+  }
+  box.append(el("p", "note", "Original practice paper written for Studyspace. It is unofficial, not an IB paper, and the sources are invented. Check your answers with your teacher; Studyspace does not award grades."));
+  box.scrollIntoView({behavior: "smooth", block: "start"});
+}
+document.querySelectorAll("[data-mock]").forEach(b => b.onclick = () => openMock(+b.dataset.mock));
+
 </script></body></html>
