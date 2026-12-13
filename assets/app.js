@@ -9,7 +9,7 @@ const ALIAS = {"language and literature":/literature|english|lang ?lit/,"languag
 const shuffle = a => a.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 let profile = {year: null, subj: null, unit: null}, stage = "done";
 const YEARS = ["MYP 1","MYP 2","MYP 3","MYP 4","MYP 5"];
-let mode = "idle", fc = 0, flip = false, quiz = null, subj = null, hint = 0;
+let ctGroup = 0; let mode = "idle", fc = 0, flip = false, quiz = null, subj = null, hint = 0;
 function say(t, me){ const d = document.createElement("div"); d.className = "m" + (me ? " me" : ""); d.textContent = t; log.append(d); log.scrollTop = me ? log.scrollHeight : d.offsetTop - log.offsetTop - 8; }
 function setChips(list){ chips.replaceChildren(); if (list !== HOME && !list.some(c => String(c).toLowerCase() === "stop")) list = [...list, "Stop"]; for (const c of list){ const b = document.createElement("button"); b.type = "button"; b.textContent = c; b.onclick = () => send(c); chips.append(b); } }
 const HOME = ["Practice paper","Full mock exam","Flashcards","Quiz me","Topic cards","Command terms","Set year and subject"];
@@ -111,6 +111,15 @@ function reply(raw){
   if (mode === "quiz" && quiz){ const it = quiz.items[quiz.i];
     if (!quiz.done){ const o = it.opts.find((x, k) => x.toLowerCase() === t || (it.lettered && t === "abcd"[k])); if (o){ quiz.done = true; if (o === it.ans) quiz.score++; setChips(["Next question", "Stop"]); return (o === it.ans ? "✅ Correct!" : "❌ Not quite. The answer is: " + it.ans) + "\n" + it.why; } }
     else if (/^(next|next question)$/.test(t)){ quiz.i++; if (quiz.i >= quiz.items.length){ mode = "idle"; setChips(HOME); return "🎉 Finished! Score: " + quiz.score + " / " + quiz.items.length + "\nType quiz me to try another subject or topic."; } return qMsg(); }
+  }
+  if (/^(command terms?|explain command terms|command terms? list|list of command terms|show command terms)$/.test(t)){ mode = "ctg"; setChips([...TGROUPS, "Quiz me on command terms"]); return "Command terms tell you what to do in a question. Which group would you like to look at?"; }
+  if (mode === "ctg" || mode === "ctt"){
+    const gi = TGROUPS.findIndex(g => g.toLowerCase() === t), ti = TERMS.findIndex(x => x[0].toLowerCase() === t);
+    if (t === "quiz me on command terms"){ mode = "quiz"; quiz = {i: 0, score: 0, items: termQuiz(), label: "Command terms"}; return qMsg(); }
+    if (t === "other groups" || t === "back"){ mode = "ctg"; setChips([...TGROUPS, "Quiz me on command terms"]); return "Which group would you like to look at?"; }
+    if (gi >= 0){ mode = "ctt"; ctGroup = gi; setChips([...TERMS.filter(x => x[4] === gi).map(x => x[0]), "Other groups"]); return TGROUPS[gi] + ". Which command term do you want explained?"; }
+    if (ti >= 0){ const x = TERMS[ti]; mode = "ctt"; ctGroup = x[4]; setChips([...TERMS.filter(z => z[4] === x[4] && z !== x).map(z => z[0]), "Other groups", "Quiz me on command terms"]); return x[0] + ": " + x[1] + "\n\nHow to answer: " + x[2] + "\n\nExample: " + x[3] + "\n\nPick another term, or choose Other groups."; }
+    mode = "idle";
   }
   if (/command[- ]?terms? (flash\s?cards?|cards?)/.test(t)){ deck = termDeck(); deck.label = "Command terms"; mode = "idle"; fc = 0; flip = false; setChips(["Quiz me", "Flashcards", "Stop"]); openFlash(deck, deck.label, "#5b5bf0"); return "🃏 Command-term flashcards are open (" + deck.length + " cards)."; }
   if (/command[- ]?terms? (quiz|test)/.test(t)){ mode = "quiz"; quiz = {i: 0, score: 0, items: termQuiz(), label: "Command terms"}; return qMsg(); }
