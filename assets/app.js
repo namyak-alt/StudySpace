@@ -448,13 +448,14 @@ let timer = null;
 function openMock(i){
   const PAPER = PAPERS[typeof i === "number" ? i : 0];
   if (!$("paper")){ location.href = ROOT + "paper.html?t=" + encodeURIComponent(PAPER.title); return; }
-  const box = $("paper"); box.hidden = false; box.replaceChildren();
+  const box = $("paper"); try { if (localStorage.getItem("studyspace-exam-v1:" + PAPER.title) && typeof openExam === "function") return openExam(PAPERS.indexOf(PAPER)); } catch (e) {}
+  box.hidden = false; box.replaceChildren(); box.classList.remove("exam");
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const head = el("div", "ph"); head.append(el("h3", "", PAPER.title), el("div", "", PAPER.sub));
   const meta = el("div", "pm"); for (const [k, v] of PAPER.meta) meta.append(el("div", "", k + ": " + v)); head.append(meta);
   const bar = el("div", "row"), tm = el("b", "", PAPER.mins + ":00"); let left = PAPER.mins * 60;
   const st = el("button", "go", "Start timer"); st.onclick = () => { clearInterval(timer); timer = setInterval(() => { left--; tm.textContent = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0"); if (left <= 0) clearInterval(timer); }, 1000); };
-  const pr = el("button", "", "Print"); pr.onclick = () => window.print(); bar.append(st, tm, pr); head.append(bar); box.append(head);
+  const pr = el("button", "", "Print"); pr.onclick = () => window.print(); bar.append(st, tm, pr); if (!NOKEY.includes(PAPER.title) && PAPER.sections && PAPER.sections.length){ const ex = el("button", "go", "🎓 Take as exam"); ex.onclick = () => openExam(PAPERS.indexOf(PAPER)); bar.append(ex); } head.append(bar); box.append(head);
   for (const s of PAPER.sections){
     box.append(el("h3", "sec", s.h));
     for (const it of s.items){
@@ -550,6 +551,127 @@ function openMock(i){
   }
   root.addEventListener("click", e => { if (e.target === root) closeFlash(); });
 })();
+
+/* ===== Exam mode: timed sitting, then self-marking against model answers ===== */
+const NOKEY = ["Integrated humanities – Practice Mock 1", "Integrated humanities – Unit mock: Industrialization and technological development", "Integrated humanities – Unit mock: Civil rights and social protest", "Mathematics – Unit mock: Reasoning with data"];
+function loadAnswers(cb){
+  if (window.ANSWERS) return cb(window.ANSWERS);
+  const s = document.createElement("script"); s.src = ROOT + "assets/answers.js";
+  s.onload = () => cb(window.ANSWERS || null); s.onerror = () => cb(null); document.head.append(s); }
+function openExam(idx){
+  const PAPER = PAPERS[idx], box = $("paper"); if (!box || !PAPER) return;
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const KEY = "studyspace-exam-v1:" + PAPER.title, RKEY = "studyspace-results-v1";
+  const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
+  const Qs = PAPER.sections.flatMap(s => s.items.filter(i => i.t === "q"));
+  const totals = {}; for (const q of Qs) for (const [c, m] of q.c) totals[c] = (totals[c] || 0) + m;
+  const total = Object.values(totals).reduce((a, b) => a + b, 0);
+  clearInterval(timer);
+  box.hidden = false; box.replaceChildren(); box.classList.add("exam");
+  const back = () => openMock(idx);
+  // ---- 1. Rules screen (or resume)
+  let sess = lsGet(KEY);
+  if (sess && sess.end){ if (Date.now() >= sess.end) return mark(sess.ans || {}, true); return sit(sess); }
+  const r = el("div", "exrules");
+  r.append(el("h3", "", "🎓 Exam mode: " + PAPER.title));
+  const ul = el("ul"); for (const t of [
+    "Time allowed: " + PAPER.mins + " minutes. The timer starts when you press Begin and keeps running if you refresh.",
+    "No hints and no model answers while you sit the paper.",
+    "Your answers are saved on this device as you type. Nothing is sent anywhere.",
+    "When time ends the paper is submitted for you. You can also submit early.",
+    "After submitting you will see the model answers and mark your own work, then get your score."]) ul.append(el("li", "", t));
+  const go = el("button", "go", "Begin exam"), bk = el("button", "", "← Back to the paper");
+  go.onclick = () => { const s = {end: Date.now() + PAPER.mins * 60000, ans: {}}; lsSet(KEY, s); sit(s); }; bk.onclick = back;
+  const rw = el("div", "row"); rw.append(go, bk); r.append(ul, rw); box.append(r); box.scrollIntoView({block: "start"}); return;
+
+  // ---- 2. Sitting
+  function sit(s){
+    box.replaceChildren();
+    const bar = el("div", "exbar"), tm = el("b", "extime", ""), cnt = el("span", "excount", ""), sb = el("button", "go", "Submit paper");
+    bar.append(tm, cnt, sb); box.append(bar);
+    const head = el("div", "ph"); head.append(el("h3", "", PAPER.title), el("div", "", "Exam mode · " + PAPER.sub)); box.append(head);
+    const fields = {};
+    for (const sec of PAPER.sections){
+      box.append(el("h3", "sec", sec.h));
+      for (const it of sec.items){
+        if (it.t === "p") box.append(el("p", "pp", it.x));
+        else if (it.t === "note"){ const n = el("div", "nb"); n.append(el("div", "pg", it.pg), el("div", "", it.x)); box.append(n); }
+        else if (it.t === "src"){ const n = el("div", "sr"); n.append(el("b", "", it.l + ": "), el("span", "", it.x)); box.append(n); }
+        else { const q = el("div", "q"); q.append(el("b", "qn", "Q " + it.n));
+          const body = el("div", "qb"); body.append(el("div", "", it.x));
+          if (it.b){ const l = el("ul"); for (const b of it.b) l.append(el("li", "", b)); body.append(l); }
+          const ta = el("textarea", "exans"); ta.rows = 3; ta.placeholder = "Write your answer here (show your working)"; ta.setAttribute("aria-label", "Answer to question " + it.n);
+          ta.value = (s.ans && s.ans[it.n]) || ""; fields[it.n] = ta;
+          let t0 = null; ta.addEventListener("input", () => { clearTimeout(t0); t0 = setTimeout(save, 400); upd(); });
+          body.append(ta);
+          const cs = el("div", "cs"); for (const [c, m] of it.c) cs.append(el("span", "chip", c + " " + m));
+          q.append(body, cs); box.append(q); }
+      }
+    }
+    const fin = el("div", "row"); const sb2 = el("button", "go", "Submit paper"); fin.append(sb2); box.append(fin);
+    function collect(){ const a = {}; for (const n in fields) if (fields[n].value.trim()) a[n] = fields[n].value; return a; }
+    function save(){ s.ans = collect(); lsSet(KEY, s); }
+    function upd(){ const n = Object.keys(collect()).length; cnt.textContent = n + " of " + Qs.length + " answered"; }
+    function tick(){ const left = Math.max(0, Math.round((s.end - Date.now()) / 1000)); tm.textContent = "⏱ " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0"); tm.classList.toggle("low", left <= 300);
+      if (left <= 0){ clearInterval(timer); save(); mark(s.ans, true); } }
+    const submit = () => { const n = Qs.length - Object.keys(collect()).length;
+      if (n > 0 && !window.__exconf){ window.__exconf = true; const w = el("div", "exwarn", "You have " + n + " unanswered question" + (n > 1 ? "s" : "") + ". Press Submit again to finish anyway."); fin.before(w); setTimeout(() => { window.__exconf = false; w.remove(); }, 6000); return; }
+      window.__exconf = false; clearInterval(timer); save(); mark(s.ans, false); };
+    sb.onclick = submit; sb2.onclick = submit; upd(); tick(); timer = setInterval(tick, 1000); box.scrollIntoView({block: "start"}); }
+
+  // ---- 3. Self-marking
+  function mark(ans, timeUp){
+    clearInterval(timer); lsDel(KEY); box.replaceChildren();
+    const loading = el("p", "", "Loading the model answers…"); box.append(loading);
+    loadAnswers(A => {
+      box.replaceChildren(); const key = A && A[PAPER.title];
+      const head = el("div", "ph"); head.append(el("h3", "", "Marking: " + PAPER.title), el("div", "", (timeUp ? "Time is up. Your paper was submitted. " : "Paper submitted. ") + "Now mark your own work honestly. Give a mark only when your answer makes the same point as the model answer."));
+      box.append(head);
+      if (!key){ box.append(el("p", "note", "Model answers aren’t available for this paper yet, so it can’t be marked here. Ask your teacher to check your answers."));
+        const b = el("button", "", "← Back to the paper"); b.onclick = back; box.append(b); return; }
+      const got = {}; const sum = el("div", "exsum");
+      const upd = () => { const n = Object.keys(got).length; sum.textContent = "Marked " + n + " of " + Qs.length + " questions"; fb.disabled = n === 0; };
+      let curSec = null;
+      for (const sec of PAPER.sections){ box.append(el("h3", "sec", sec.h));
+        for (const it of sec.items){ if (it.t !== "q") continue;
+          const q = el("div", "q exq"); q.append(el("b", "qn", "Q " + it.n));
+          const body = el("div", "qb"); body.append(el("div", "", it.x));
+          const mine = ans[it.n]; const yr = el("div", "exmine"); yr.append(el("b", "", "Your answer"), el("div", "", mine ? mine : "(no answer)")); body.append(yr);
+          const ma = el("div", "exmodel"); ma.append(el("b", "", "Model answer"), el("div", "", key[it.n] || "(not available)")); body.append(ma);
+          const mk = el("div", "exmk");
+          for (const [c, m] of it.c){ const row = el("div", "exrow"); row.append(el("span", "", "Criterion " + c + " (max " + m + "): "));
+            const k = it.n + "|" + c; const btns = [];
+            for (let v = 0; v <= m; v++){ const b = el("button", "mkb", String(v)); b.type = "button"; b.onclick = () => { got[k] = v; btns.forEach((x, j) => x.classList.toggle("on", j === v)); upd(); }; btns.push(b); row.append(b); }
+            mk.append(row); }
+          body.append(mk); q.append(body); box.append(q); } }
+      box.append(sum); const fb = el("button", "go", "See my result"); fb.disabled = true; fb.onclick = () => result(got, ans, key); box.append(fb); upd(); box.scrollIntoView({block: "start"}); }); }
+
+  // ---- 4. Result
+  function result(got, ans, key){
+    box.replaceChildren(); const per = {}, qLoss = [];
+    for (const c in totals) per[c] = 0;
+    for (const q of Qs){ let mx = 0, gt = 0; for (const [c, m] of q.c){ const v = got[q.n + "|" + c] || 0; per[c] += v; gt += v; mx += m; } qLoss.push({n: q.n, lost: mx - gt, mx, x: q.x}); }
+    const score = Object.values(per).reduce((a, b) => a + b, 0), pct = Math.round(score / total * 100);
+    const lvl = pct >= 80 ? ["Strong", "You are secure on most of this paper."] : pct >= 60 ? ["Secure", "A solid base. Fix the gaps below."] : pct >= 40 ? ["Developing", "Some ideas are there. Revise the weaker areas and try again."] : ["Needs more practice", "Go back to the unit flashcards, then retry this paper."];
+    const res = lsGet(RKEY) || {}; const prev = res[PAPER.title]; res[PAPER.title] = {score, total, pct, at: Date.now(), best: Math.max(pct, prev ? prev.best || prev.pct : 0)}; lsSet(RKEY, res);
+    if (window.__prog && window.__prog.set) window.__prog.set(PAPER.title, "done");
+    const card = el("div", "exres"); card.append(el("h3", "", "Your result"));
+    card.append(el("div", "exbig", score + " / " + total), el("div", "", pct + "% · " + lvl[0]), el("p", "", lvl[1]));
+    if (prev) card.append(el("p", "note", "Last time: " + prev.pct + "% · Best so far: " + res[PAPER.title].best + "%"));
+    box.append(card);
+    box.append(el("h3", "sec", "By criterion"));
+    for (const c in totals){ const row = el("div", "exc"); row.append(el("span", "", "Criterion " + c + ": " + per[c] + " / " + totals[c])); const bar = el("div", "exbarbg"); const f = el("div", "exbarfg"); f.style.width = Math.round(per[c] / totals[c] * 100) + "%"; bar.append(f); row.append(bar); box.append(row); }
+    const weak = qLoss.filter(q => q.lost > 0).sort((a, b) => b.lost - a.lost).slice(0, 5);
+    box.append(el("h3", "sec", weak.length ? "Where you lost the most marks" : "Full marks. Well done!"));
+    for (const w of weak){ const d = el("div", "exweak"); d.append(el("b", "", "Q " + w.n + " (lost " + w.lost + " of " + w.mx + ")"), el("div", "", w.x)); box.append(d); }
+    box.append(el("p", "note", "This is your own marking, so it is a guide, not a grade. Studyspace does not award IB grades. Ask your teacher to check your marking."));
+    const row = el("div", "row"), again = el("button", "go", "Try again"), dl = el("button", "", "Download my answers"), bk = el("button", "", "← Back to the paper");
+    again.onclick = () => openExam(idx); bk.onclick = back;
+    dl.onclick = () => { const L = [PAPER.title, "Score: " + score + " / " + total + " (" + pct + "%)", ""]; for (const q of Qs){ L.push("Q" + q.n + ": " + q.x, "My answer: " + (ans[q.n] || "(none)"), ""); } const b = new Blob([L.join("\n")], {type: "text/plain"}); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "My answers.txt"; a.click(); };
+    row.append(again, dl, bk); box.append(row); box.scrollIntoView({block: "start"}); }
+}
 
 /* ===== page logic ===== */
 (function(){
