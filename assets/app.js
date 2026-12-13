@@ -640,12 +640,36 @@ function openExam(idx){
     const html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>" + esc(PAPER.title) + "</title><style>body{font:15px/1.5 Arial,sans-serif;max-width:800px;margin:24px auto;padding:0 16px;color:#111}h1{font-size:20px}.m{color:#555}.q{border-top:1px solid #ccc;padding:10px 0;page-break-inside:avoid}.a{white-space:pre-wrap;background:#f4f4f8;padding:8px;border-radius:6px;margin-top:6px}</style></head><body><h1>" + esc(PAPER.title) + "</h1><p class=\"m\">Student: <b>" + esc(nameVal || "(not entered)") + "</b><br>Date: " + esc(when) + (used ? "<br>Time used: " + esc(used) + " of " + PAPER.mins + " min" : "") + "<br>Answered: " + rows.filter(r => r.a).length + " of " + rows.length + (got ? "<br>Self-marked score: <b>" + sc + " / " + total + "</b> (the student’s own marking; teacher to check)" : "") + "</p>" +
       rows.map(r => "<div class=\"q\"><b>Q" + esc(r.n) + "</b> <span class=\"m\">[" + r.mx + " marks" + (r.g != null ? ", self-marked " + r.g : "") + "]</span><div>" + esc(r.x) + "</div><div class=\"a\">" + esc(r.a || "(no answer)") + "</div></div>").join("") + "<p class=\"m\">Created with Studyspace (unofficial practice). Use your browser’s Print to save as PDF.</p></body></html>";
     return {txt, html}; }
+  function loadJs(src){ return new Promise((res, rej) => { const s = document.createElement("script"); s.src = ROOT + src; s.onload = res; s.onerror = rej; document.head.append(s); }); }
+  async function makePdf(ans, nameVal, got){
+    if (!window.html2canvas) await loadJs("assets/vendor/html2canvas.min.js");
+    if (!(window.jspdf && window.jspdf.jsPDF)) await loadJs("assets/vendor/jspdf.umd.min.js");
+    const when = new Date().toLocaleString(), used = usedSecs == null ? "" : Math.floor(usedSecs / 60) + " min " + (usedSecs % 60) + " s";
+    let sc = null; if (got){ sc = 0; for (const k in got) sc += got[k]; }
+    const rows = Qs.map(q => { const mx = q.c.reduce((a, c) => a + c[1], 0); const g = got ? q.c.reduce((a, c) => a + (got[q.n + "|" + c[0]] || 0), 0) : null; return {n: q.n, x: q.x, a: ans[q.n] || "", mx, g}; });
+    const wrap = document.createElement("div"); wrap.setAttribute("aria-hidden", "true");
+    wrap.style.cssText = "position:fixed;left:-10000px;top:0;width:700px;background:#fff;color:#111;font:15px/1.5 Arial,Helvetica,sans-serif";
+    const blk = html => { const d = document.createElement("div"); d.style.cssText = "padding:8px 4px;background:#fff;color:#111"; d.innerHTML = html; wrap.append(d); return d; };
+    blk("<div style='font-size:20px;font-weight:700'>" + esc(PAPER.title) + "</div><div style='color:#555;margin-top:4px'>Student: <b style='color:#111'>" + esc(nameVal || "(not entered)") + "</b> &nbsp;·&nbsp; " + esc(when) + "</div><div style='color:#555'>" + (used ? "Time used: " + esc(used) + " of " + PAPER.mins + " min &nbsp;·&nbsp; " : "") + "Answered " + rows.filter(r => r.a).length + " of " + rows.length + "</div>" + (got ? "<div style='margin-top:4px'>Self-marked score: <b>" + sc + " / " + total + "</b> <span style='color:#555'>(student’s own marking; teacher to check)</span></div>" : "") + "<div style='border-bottom:2px solid #333;margin-top:8px'></div>");
+    for (const r of rows) blk("<div style='border-top:1px solid #ccc;padding-top:8px'><b>Q" + esc(r.n) + "</b> <span style='color:#555'>[" + r.mx + " marks" + (r.g != null ? ", self-marked " + r.g : "") + "]</span></div><div style='margin:4px 0'>" + esc(r.x) + "</div><div style='white-space:pre-wrap;background:#f3f3f8;border-radius:6px;padding:8px'>" + esc(r.a || "(no answer)") + "</div>");
+    const foot = blk("<div style='color:#777;font-size:12px;border-top:1px solid #ccc;padding-top:6px'>Made with Studyspace. Unofficial MYP 5 practice, not from the IB.</div>");
+    document.body.append(wrap);
+    try {
+      const {jsPDF} = window.jspdf, pdf = new jsPDF({unit: "pt", format: "a4"});
+      const W = pdf.internal.pageSize.getWidth(), Hh = pdf.internal.pageSize.getHeight(), M = 36, cw = W - 2 * M, k = cw / 700; let y = M;
+      for (const d of Array.from(wrap.children)){
+        const cv = await window.html2canvas(d, {scale: 2, backgroundColor: "#ffffff", logging: false});
+        const hh = cv.height / 2 * k; if (y + hh > Hh - M && y > M){ pdf.addPage(); y = M; }
+        pdf.addImage(cv.toDataURL("image/jpeg", 0.88), "JPEG", M, y, cw, hh); y += hh + 2; }
+      pdf.save(fname("pdf"));
+    } finally { wrap.remove(); }
+  }
   function subPanel(ans, getGot){
-    const d = el("div", "exsubmit"); d.append(el("h3", "", "📤 Send your answers to your teacher"), el("p", "note", "Download a copy of what you wrote. Nothing is uploaded: the file is made on your device, then you send it to your teacher yourself."));
+    const d = el("div", "exsubmit"); d.append(el("h3", "", "📤 Send your answers to your teacher"), el("p", "note", "Download a PDF of what you wrote. Nothing is uploaded: the file is made on your device, then you send it to your teacher yourself."));
     const nm = el("input"); nm.type = "text"; nm.placeholder = "Your name (optional, goes in the file only)"; nm.setAttribute("aria-label", "Your name"); nm.className = "exname"; nm.maxLength = 60;
-    const r = el("div", "row"), b1 = el("button", "go", "⬇ Download answers (.txt)"), b2 = el("button", "", "⬇ Download as printable page (.html)");
+    const r = el("div", "row"), b1 = el("button", "", "⬇ Download text (.txt)"), b2 = el("button", "go", "⬇ Download PDF");
     b1.onclick = () => give(fname("txt"), "text/plain;charset=utf-8", submission(ans, nm.value.trim(), getGot()).txt);
-    b2.onclick = () => give(fname("html"), "text/html;charset=utf-8", submission(ans, nm.value.trim(), getGot()).html);
+    b2.onclick = () => { b2.disabled = true; const old = b2.textContent; b2.textContent = "Preparing PDF…"; makePdf(ans, nm.value.trim(), getGot()).catch(() => { give(fname("html"), "text/html;charset=utf-8", submission(ans, nm.value.trim(), getGot()).html); alert("The PDF could not be made on this device, so a printable page was saved instead. Open it and choose Print, then Save as PDF."); }).then(() => { b2.disabled = false; b2.textContent = old; }); };
     r.append(b1, b2); d.append(nm, r); return d; }
 
   // ---- 3. Self-marking
