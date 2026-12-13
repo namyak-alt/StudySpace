@@ -44,7 +44,26 @@ function buildDeck(){ const out = [], FS = FCARDS[profile.subj] || null;
   return out; }
 function termDeck(){ return TERMS.map(t => ({f: "What does “" + t[0] + "” mean in MYP questions?", b: t[1], tag: "Command term"})); }
 function cardMsg(){ const c = deck[fc]; return "🃏 " + (deck.label || "") + "\nCard " + (fc + 1) + " of " + deck.length + "\n\n" + (flip ? c.b : c.f + (flip ? "" : "\n\nThink first, then press Flip.")); }
-function buildQuiz(){ const L = unitsInScope(), all = Object.values(UNITS).flat(), items = [];
+
+function buildRealQuiz(){
+  const FS = FCARDS[profile.subj]; if (!FS) return [];
+  const L = unitsInScope(), allU = UNITS[profile.subj] || [];
+  const ok = c => c[1].length <= 110 && c[0].length <= 220;
+  const sub = FS.flatMap(u => u.filter(ok).map(c => c[1]));
+  const pool = L.flatMap(u => { const r = FS[allU.indexOf(u)] || []; return r.filter(ok).map(c => ({c, u: allU.indexOf(u)})); });
+  const items = [];
+  for (const {c, u} of shuffle(pool).slice(0, 10)){
+    const near = (FS[u] || []).filter(ok).map(x => x[1]);
+    const used = new Set([c[1]]), wrong = [];
+    const lenD = a => Math.abs(a.length - c[1].length);
+    for (const src of [shuffle(near.slice()), shuffle(sub.slice())]){
+      src.sort((a, b) => lenD(a) - lenD(b) + (Math.random() - .5) * 30);
+      for (const a of src){ if (wrong.length >= 3) break; if (!used.has(a)){ used.add(a); wrong.push(a); } } }
+    if (wrong.length < 3) continue;
+    items.push({q: c[0], ans: c[1], opts: shuffle([c[1], ...wrong]), why: "", lettered: true});
+  }
+  return items; }
+function buildQuizOld(){  const L = unitsInScope(), all = Object.values(UNITS).flat(), items = [];
   const kcs = [...new Set(all.map(u => u.kc))], gcs = [...new Set(all.map(u => u.gc).filter(Boolean))];
   const pick = (ans, pool, n) => shuffle(pool.filter(p => p !== ans)).slice(0, n);
   for (const u of L){
@@ -56,7 +75,8 @@ function buildQuiz(){ const L = unitsInScope(), all = Object.values(UNITS).flat(
     if (sibs.length >= 1) for (const x of shuffle(u.x).slice(0, 2)){ const wrong = sibs.length >= 3 ? pick(u.t, sibs, 3) : [...sibs, ...pick(u.t, all.map(o => o.t).filter(t => !sibs.includes(t)), 3 - sibs.length)]; items.push({q: "Which unit does the topic “" + x + "” belong to?", ans: u.t, opts: shuffle([u.t, ...wrong]), why: "“" + x + "” belongs to " + u.t + "."}); } }
   return shuffle(items).slice(0, 8); }
 function termQuiz(){ return shuffle(TERMS).slice(0, 6).map(it => ({q: "Which command term means: " + it[1], ans: it[0], opts: shuffle([it[0], ...shuffle(TERMS.filter(t => t !== it)).slice(0, 3).map(t => t[0])]), why: it[0] + ": " + it[1]})); }
-function qMsg(){ const it = quiz.items[quiz.i]; quiz.done = false; setChips(it.opts); return "❓ " + (quiz.label || "") + "\nQuestion " + (quiz.i + 1) + " of " + quiz.items.length + "\n\n" + it.q; }
+function buildQuiz(){ const r = buildRealQuiz(); return r.length >= 4 ? r : buildQuizOld(); }
+function qMsg(){ const it = quiz.items[quiz.i]; quiz.done = false; setChips(it.lettered ? ["A","B","C","D"] : it.opts); return "❓ " + (quiz.label || "") + "\nQuestion " + (quiz.i + 1) + " of " + quiz.items.length + "\n\n" + it.q + (it.lettered ? "\n\n" + it.opts.map((o, k) => "ABCD"[k] + ". " + o).join("\n") : ""); }
 function askSubject(){ stage = "subject"; setChips(SUBJ.map(s => cap(s))); return "Which subject group?"; }
 function need(act){ pending = act; mode = "idle"; profile.subj = null; profile.unit = null; subj = null;
   const w = {cards: "flashcards", quiz: "a quiz", ucards: "topic cards", paper: "a practice paper"}[act];
@@ -94,7 +114,7 @@ function reply(raw){
   if (mode === "cards" && /^(flip|show|answer)$/.test(t)){ flip = !flip; return cardMsg(); }
   if (mode === "cards" && /^(next|n)$/.test(t)){ fc = (fc + 1) % deck.length; flip = false; return cardMsg(); }
   if (mode === "quiz" && quiz){ const it = quiz.items[quiz.i];
-    if (!quiz.done){ const o = it.opts.find(x => x.toLowerCase() === t); if (o){ quiz.done = true; if (o === it.ans) quiz.score++; setChips(["Next question", "Stop"]); return (o === it.ans ? "✅ Correct!" : "❌ Not quite. The answer is: " + it.ans) + "\n" + it.why; } }
+    if (!quiz.done){ const o = it.opts.find((x, k) => x.toLowerCase() === t || (it.lettered && t === "abcd"[k])); if (o){ quiz.done = true; if (o === it.ans) quiz.score++; setChips(["Next question", "Stop"]); return (o === it.ans ? "✅ Correct!" : "❌ Not quite. The answer is: " + it.ans) + "\n" + it.why; } }
     else if (/^(next|next question)$/.test(t)){ quiz.i++; if (quiz.i >= quiz.items.length){ mode = "idle"; setChips(HOME); return "🎉 Finished! Score: " + quiz.score + " / " + quiz.items.length + "\nType quiz me to try another subject or topic."; } return qMsg(); }
   }
   if (/command[- ]?terms? (flash\s?cards?|cards?)/.test(t)){ deck = termDeck(); deck.label = "Command terms"; mode = "idle"; fc = 0; flip = false; setChips(["Quiz me", "Flashcards", "Stop"]); openFlash(deck, deck.label, "#5b5bf0"); return "🃏 Command-term flashcards are open (" + deck.length + " cards)."; }
