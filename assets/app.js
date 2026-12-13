@@ -747,6 +747,15 @@ function openExam(idx){
     document.title = cap2(name) + " · Studyspace";
   }
 
+  if (PAGE === "exam"){
+    const box = document.getElementById("exlist");
+    for (const [name, ico, col, v, key, sl] of SITE_SUBJECTS){
+      const sets = FULL.filter(p => p.subj === key); if (!sets.length) continue;
+      const c = el("div", "exsub"); c.style.setProperty("--c", col); c.append(el("h3", "", ico + " " + cap2(name)));
+      const row = el("div", "exsets");
+      sets.forEach((p, i) => { const a = el("a", "exset"); a.href = ROOT + "paper.html?t=" + encodeURIComponent(p.title) + "&exam=1"; a.append(el("b", "", "Exam Set " + (i + 1)), el("small", "", p.mins + " min · " + (metaOf(p, "Total") || ""))); row.append(a); });
+      c.append(row); box.append(c); }
+  }
   if (PAGE === "terms"){
     const box = document.getElementById("tlist"), q = document.getElementById("tq");
     const draw = () => { const s = q.value.trim().toLowerCase(); box.replaceChildren(); let n = 0;
@@ -765,6 +774,6 @@ function openExam(idx){
     if (i < 0){ info.textContent = "I couldn’t find that paper. Go back to a subject page and pick one."; }
     else { const p = PAPERS[i]; const H = SITE_SUBJECTS.find(h => (p.title.toLowerCase().indexOf(h[0]) === 0) || (h[4] === "maths" && /^mathematics/i.test(p.title)) || (h[4] === "is" && /^(individuals|integrated)/i.test(p.title))); document.title = p.title + " · Studyspace";
       if (H){ const a = document.getElementById("pback"); a.href = ROOT + "subjects/" + H[5] + ".html#papers"; a.textContent = "← Back to " + cap2(H[0]); }
-      openMock(i); document.getElementById("paper").scrollIntoView({block: "start"}); window.scrollTo(0, 0); }
+      openMock(i); if (new URLSearchParams(location.search).get("exam") === "1" && !NOKEY.includes(p.title) && !localStorage.getItem("studyspace-exam-v1:" + p.title)) openExam(i); document.getElementById("paper").scrollIntoView({block: "start"}); window.scrollTo(0, 0); }
   }
 })();
