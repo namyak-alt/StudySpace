@@ -24,10 +24,10 @@ button.go{background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--ai
 .sc,.tool{background:var(--pn);border:1px solid var(--ln);border-top:5px solid var(--c,var(--ac));border-radius:18px;padding:16px;box-shadow:var(--sh)}
 .sc h3,.tool h3{margin:0 0 10px;font-size:1.1rem}.tool p{margin:0 0 10px;color:var(--mute)}
 .sc .ico{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;margin-right:8px;background:color-mix(in srgb,var(--c,var(--ac)) 20%,transparent)}
-.row{display:flex;flex-wrap:wrap;gap:6px}
+.row{display:flex;flex-wrap:wrap;gap:6px}.row[hidden]{display:none}
 #reader{background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:16px;margin-top:16px;scroll-margin-top:70px;box-shadow:var(--sh)}
 .paper{white-space:pre-wrap;margin:10px 0}.hint{background:var(--hero);border-radius:12px;padding:8px 12px}
-.note{font-size:.85rem;color:var(--mute)}footer{text-align:center;padding:28px 16px}
+.note{font-size:.85rem;color:var(--mute)}footer{text-align:center;padding:28px 16px 90px}
 .safe{display:flex;gap:10px;align-items:flex-start;background:var(--hero);border-radius:16px;padding:14px 16px}
 #fab{position:fixed;right:18px;bottom:18px;z-index:9;padding:14px 20px;border-radius:999px;font-weight:700;box-shadow:0 8px 24px #5b5bf055;animation:pop 2.5s ease-in-out infinite}
 @keyframes pop{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
@@ -42,7 +42,7 @@ button.go{background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--ai
 .me{background:linear-gradient(135deg,var(--ac),var(--ac2));color:var(--ai);border:0;align-self:flex-end;border-radius:18px 18px 6px 18px}
 .typing{display:flex;gap:4px;padding:12px 14px}.typing i{width:8px;height:8px;border-radius:50%;background:var(--mute);animation:bl 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
 @keyframes bl{0%,60%,100%{opacity:.3}30%{opacity:1}}@keyframes in{from{opacity:0;transform:translateY(6px)}}
-#chips{display:flex;gap:6px;max-height:112px;overflow-y:auto;flex-wrap:wrap;padding:0 14px}
+#chips{display:flex;gap:6px;max-height:190px;overflow-y:auto;flex-wrap:wrap;padding:0 14px}
 #chips button{border-radius:999px;padding:6px 13px;font-size:.92rem;border-color:var(--ac);color:var(--ac);background:var(--pn)}
 form{display:flex;gap:8px;padding:10px 14px 14px}input{flex:1;min-width:0;border-radius:999px;padding:10px 16px}
 @media(max-width:560px){#chat{right:0;bottom:0;width:100vw;max-width:none;height:100dvh;border-radius:0}nav a{padding:6px 8px;font-size:.88rem}}
@@ -96,12 +96,12 @@ let profile = {year: null, subj: null, unit: null}, stage = "done";
 const YEARS = ["MYP 1","MYP 2","MYP 3","MYP 4","MYP 5"];
 let mode = "idle", fc = 0, flip = false, quiz = null, subj = null, hint = 0;
 function say(t, me){ const d = document.createElement("div"); d.className = "m" + (me ? " me" : ""); d.textContent = t; log.append(d); log.scrollTop = me ? log.scrollHeight : d.offsetTop - log.offsetTop - 8; }
-function setChips(list){ chips.replaceChildren(); for (const c of list){ const b = document.createElement("button"); b.type = "button"; b.textContent = c; b.onclick = () => send(c); chips.append(b); } }
+function setChips(list){ chips.replaceChildren(); if (list !== HOME && !list.some(c => String(c).toLowerCase() === "stop")) list = [...list, "Stop"]; for (const c of list){ const b = document.createElement("button"); b.type = "button"; b.textContent = c; b.onclick = () => send(c); chips.append(b); } }
 const HOME = ["Practice paper","Full mock exam","Flashcards","Quiz me","Topic cards","Command terms","Set year and subject"];
 function askYear(){ profile.unit = null; stage = "year"; mode = "idle"; setChips(YEARS); return "Which MYP year are you in? (MYP 1 to 5)"; }
 function ready(){ stage = "done"; setChips(HOME);
   const y = profile.year, s = profile.subj;
-  const un = unitList()[profile.unit]; return "Great, " + s + " in MYP " + y + (un ? ", unit: " + un.t : "") + ". " + (un ? "Type unit overview or topic cards. " : "") + (y >= 4 ? "I have original mock papers for you (type Practice paper)." : "I have short starter questions for you (type Practice paper).") + " I can also run flashcards, a quiz or explain command terms."; }
+  const un = unitList()[profile.unit]; return "Great, " + s + (y ? " in MYP " + y : "") + (un ? ", unit: " + un.t : "") + ". " + (un ? "Type unit overview or topic cards. " : "") + (y >= 4 ? "I have original mock papers for you (type Practice paper)." : "I have short starter questions for you (type Practice paper).") + " I can also run flashcards, a quiz or explain command terms."; }
 let deck = [], pending = null;
 function unitsInScope(){ const L = unitList(); return profile.unit != null && L[profile.unit] ? [L[profile.unit]] : L; }
 function scopeLabel(){ const u = unitList()[profile.unit]; return cap(profile.subj) + (u ? " · " + u.t : " · all units"); }
@@ -130,7 +130,7 @@ function askSubject(){ stage = "subject"; setChips(SUBJ.map(s => cap(s))); retur
 function need(act){ pending = act; mode = "idle"; profile.subj = null; profile.unit = null; subj = null;
   const w = {cards: "flashcards", quiz: "a quiz", ucards: "topic cards", paper: "a practice paper"}[act];
   return "Let’s set up " + w + ". " + (profile.year ? askSubject() : askYear()); }
-function run(p){ pending = null;
+function run(p){ pending = null; stage = "done";
   if (p === "cards"){ deck = buildDeck(); deck.label = scopeLabel(); if (!deck.length) return "I have no topics for that choice yet."; mode = "cards"; fc = 0; flip = false; setChips(["Flip", "Next", "Stop"]); return cardMsg(); }
   if (p === "quiz"){ const it = buildQuiz(); if (!it.length) return "I can’t build a quiz for that choice yet."; mode = "quiz"; quiz = {i: 0, score: 0, items: it, label: scopeLabel()}; return qMsg(); }
   if (p === "ucards"){ const L = unitsInScope(); const u = L.length === 1 ? L[0] : {t: cap(profile.subj) + " (all units)", x: L.flatMap(z => z.x.map(y => y))}; mode = "ucards"; uc = {u, i: 0, review: []}; return ucMsg(); }
@@ -147,10 +147,11 @@ function reply(raw){
   const t = raw.toLowerCase().trim();
   if (/\b(write|do|complete|solve)\b.*\b(my|this)\b.*(essay|assignment|assessment|homework|report)|\bgive me the answers?\b/.test(t))
     return "I can’t complete assessed work or give ready-to-submit answers, but I can explain ideas, give original practice and hints. Want a practice paper or a quiz?";
+  if (/^(stop|menu|home|exit|help|end|quit|reset)$/.test(t)){ mode = "idle"; pending = null; stage = "done"; profile = {year: null, subj: null, unit: null}; subj = null; hint = 0; quiz = null; uc = null; deck = []; fc = 0; flip = false; setChips(HOME); return "Okay, stopped. I’ve cleared your choices. What would you like to do next? Pick an option below or type what you need."; }
   if (/change (year|subject|grade)|set (my )?year|^restart$/.test(t)) return askYear();
   if (stage === "year"){ const m = t.match(/^(?:myp\s*|year\s*|grade\s*)?([1-5])$/); if (m){ profile.year = +m[1]; stage = "subject"; setChips(SUBJ.map(s => s[0].toUpperCase() + s.slice(1))); return "MYP " + m[1] + ". Which subject group do you want help with?"; } }
   if (stage === "subject"){ const s0 = SUBJ.find(s => ALIAS[s] && ALIAS[s].test(t)); if (s0 && !/mock|paper|hint/.test(t)){ profile.subj = s0; subj = s0; profile.unit = null; if (UNITS[s0]) return askUnit(); return pending ? run(pending) : ready(); } }
-  if (stage === "unit"){ const L = unitList(); if (/^(skip|all|all units)$/.test(t)){ profile.unit = null; return pending ? run(pending) : ready(); } let k = L.findIndex(u => u.t.toLowerCase() === t); const m = t.match(/^\d+$/); if (k < 0 && m && L[m[0] - 1]) k = m[0] - 1; if (k >= 0){ profile.unit = k; return pending ? run(pending) : ready(); } }
+  if (stage === "unit"){ const L = unitList(); if (/^(skip|all|all units)$/.test(t)){ profile.unit = null; return pending ? run(pending) : ready(); } let k = L.findIndex(u => u.t.toLowerCase() === t); if (k < 0 && t.length > 2){ const c = L.map((u, i) => [u, i]).filter(([u]) => u.t.toLowerCase().includes(t)); if (c.length === 1) k = c[0][1]; } const m = t.match(/^\d+$/); if (k < 0 && m && L[m[0] - 1]) k = m[0] - 1; if (k >= 0){ profile.unit = k; return pending ? run(pending) : ready(); } }
   if (mode === "ucards" && uc){ const term = uc.u.x[uc.i];
     if (t === "flip"){ setChips(["Got it", "Review again", "Stop"]); return "Explain “" + term + "” in your own words, add one example, then check your class notes.\n\nDid you get it?"; }
     if (t === "got it" || t === "review again"){ if (t === "review again") uc.review.push(term); uc.i++;
@@ -159,7 +160,6 @@ function reply(raw){
   if (/change unit/.test(t)){ if (!profile.subj || !UNITS[profile.subj]) return "Choose a subject first. Type change subject."; return askUnit(); }
   if (/unit overview|my unit/.test(t)){ const u = unitList()[profile.unit]; if (!u) return profile.subj && UNITS[profile.subj] ? askUnit() : askYear(); return overview(u) + "\n\n" + UNIT_NOTE; }
   if (/topic cards?|unit cards?|revise (my )?unit/.test(t)) return need("ucards");
-  if (/^(stop|menu|home|exit|help)$/.test(t)){ mode = "idle"; setChips(HOME); return "Okay! What would you like to do? Try flashcards, a quiz, command terms or a practice paper."; }
   if (mode === "cards" && /^(flip|show|answer)$/.test(t)){ flip = !flip; return cardMsg(); }
   if (mode === "cards" && /^(next|n)$/.test(t)){ fc = (fc + 1) % deck.length; flip = false; return cardMsg(); }
   if (mode === "quiz" && quiz){ const it = quiz.items[quiz.i];
@@ -170,6 +170,20 @@ function reply(raw){
   if (/command[- ]?terms? (quiz|test)/.test(t)){ mode = "quiz"; quiz = {i: 0, score: 0, items: termQuiz(), label: "Command terms"}; return qMsg(); }
   if (/flash\s?card|\bcards?\b/.test(t) && !/topic|unit/.test(t)) return need("cards");
   if (/\bquiz\b|test me|ask me questions/.test(t)) return need("quiz");
+  if (/\bhints?\b/.test(t)){ if (!subj) return "Open a practice paper first, for example: science mock 2.";
+    const h = D.H[subj]; if (hint >= h.length) return "That was the last hint. Try your answer, then check it with your teacher. I can give a different parallel example once your teacher approves one.";
+    return "💡 Hint " + (hint + 1) + " of " + h.length + ": " + h[hint++]; }
+  if (/industrial\w*.*mock|mock.*industrial/.test(t)){ closeChat(false); openMock(1); return "I’ve opened the Industrialization unit mock on the page."; }
+  if (/civil.*mock|mock.*civil|protest.*mock/.test(t)){ closeChat(false); openMock(2); return "I’ve opened the Civil rights and protest unit mock on the page."; }
+  if (/(data|statistics?).*mock|mock.*(data|statistics?)|maths? mock exam/.test(t)){ closeChat(false); openMock(3); return "I’ve opened the Maths Reasoning with data unit mock on the page."; }
+  if (/full mock|mock (test|exam)|humanities mock|exam paper/.test(t)){ closeChat(false); openMock(0); return "I’ve opened a full practice paper on the page. Others are available there too: Industrialization, Civil rights and protest, and Maths Reasoning with data. Each has criteria marks, a timer and hints."; }
+  const explicit = SUBJ.find(s => ALIAS[s] && ALIAS[s].test(t));
+  let found = explicit;
+  if (!found && profile.subj && /mock|paper|practice|starter|years?/.test(t)) found = profile.subj;
+  if (/years? ?1\s?(-|to|–)\s?3|starter/.test(t)){
+    if (!found){ setChips(SUBJ.map(s => "Years 1-3 " + s)); return "Which subject? Pick one below."; }
+    return "Short starters for " + found + " (replace [brackets] with your approved class content):\n\n" + D.S[found].map(r => r[0] + " · " + r[1] + ": " + r[2]).join("\n\n"); }
+  if (found && (explicit || profile.year >= 4) && (/mock|paper|practice|assessment/.test(t) || /\b[1-5]\b/.test(t))) return paper(found, (t.match(/\b[1-5]\b/) || ["1"])[0]);
   if (/^(practice( paper)?|paper|mock)$/.test(t)) return need("paper");
   if (/practice|paper|mock/.test(t)){ if (profile.subj && profile.year < 4){ return "Short starters for " + profile.subj + " (replace [brackets] with your approved class content):\n\n" + D.S[profile.subj].map(r => r[0] + " · " + r[1] + ": " + r[2]).join("\n\n"); }
     if (profile.subj){ setChips([1,2,3,4,5].map(n => profile.subj + " mock " + n)); return "Which mock paper for " + profile.subj + "?"; }
@@ -247,7 +261,7 @@ function overview(u){ return u.t + "\nKey concept: " + u.kc + (u.gc ? "\nGlobal 
 let uc = null;
 function ucMsg(){ setChips(["Flip", "Stop"]); return "🧠 Topic " + (uc.i + 1) + " of " + uc.u.x.length + " · " + uc.u.t + "\n\n" + uc.u.x[uc.i] + "\n\nCan you explain it? Think first, then press Flip."; }
 function startUC(){ const u = unitList()[profile.unit]; if (!u) return profile.subj && UNITS[profile.subj] ? askUnit() : askYear(); mode = "ucards"; uc = {u, i: 0, review: []}; return ucMsg(); }
-function askUnit(){ stage = "unit"; const L = unitList(); setChips(L.map(u => u.t).concat("All units")); return "Which unit or topic area in " + profile.subj + "? Pick one, or choose All units."; }
+function askUnit(){ stage = "unit"; const L = unitList(); setChips(L.map(u => u.t).concat("All units")); return "Which unit would you like to study in " + cap(profile.subj) + "? Tap one below, or type its number or name:\n\n" + L.map((u, i) => (i + 1) + ". " + u.t).join("\n") + "\n\n(or choose All units)"; }
 function unitsView(s){
   const r = $("reader"); r.hidden = false; r.replaceChildren();
   const h = document.createElement("h3"); h.textContent = cap(s) + " · units"; r.append(h);
@@ -284,12 +298,18 @@ for (const s of SUBJ){
   const SV = {"language and literature":["📚","#e0567a"],"language acquisition":["🗣️","#e58a2b"],"individuals and societies":["🌍","#2a9d8f"],"sciences":["🔬","#3b82f6"],"mathematics":["➗","#8b5cf6"],"arts":["🎨","#d9489b"],"physical and health education":["🏃","#16a34a"],"design":["💡","#0891b2"]};
   c.style.setProperty("--c", (SV[s] || ["📘","#5b5bf0"])[1]);
   const h = document.createElement("h3"); const ic = document.createElement("span"); ic.className = "ico"; ic.textContent = (SV[s] || ["📘"])[0]; h.append(ic, document.createTextNode(cap(s))); c.append(h);
+  const L = UNITS[s] || [], nTop = L.reduce((n, u) => n + u.x.length, 0), papers = ["1","2","3","4","5"].filter(n => D.P[s + "|" + n]);
+  const d = document.createElement("p"); d.className = "note"; d.style.margin = "-4px 0 12px"; d.textContent = L.length + (L.length === 1 ? " unit" : " units") + " · " + nTop + " topics · " + papers.length + " practice papers"; c.append(d);
   const row = document.createElement("div"); row.className = "row";
-  for (const n of ["1","2","3","4","5"]) if (D.P[s + "|" + n]){ const b = document.createElement("button"); b.textContent = "Mock " + n; b.onclick = () => reader(s, n); row.append(b); }
-  if (D.S[s]){ const b = document.createElement("button"); b.textContent = "Years 1–3"; b.onclick = () => reader(s, "y"); row.append(b); }
-  if (UNITS[s]){ const u = document.createElement("button"); u.textContent = "Units"; u.onclick = () => unitsView(s); row.append(u); }
-  const a = document.createElement("button"); a.className = "go"; a.textContent = "Ask the chatbot"; a.onclick = () => openChat(s + " mock 1"); row.append(a);
-  c.append(row); grid.append(c);
+  const mk = (txt, fn, cls) => { const b = document.createElement("button"); if (cls) b.className = cls; b.textContent = txt; b.onclick = fn; return b; };
+  const prow = document.createElement("div"); prow.className = "row"; prow.hidden = true; prow.style.marginTop = "10px";
+  for (const n of papers) prow.append(mk("Mock " + n, () => reader(s, n)));
+  if (D.S[s]) prow.append(mk("Years 1–3", () => reader(s, "y")));
+  if (L.length) row.append(mk("📖 Study units", () => unitsView(s), "go"));
+  const tg = mk("📝 Practice papers ▾", () => { prow.hidden = !prow.hidden; tg.textContent = prow.hidden ? "📝 Practice papers ▾" : "📝 Practice papers ▴"; });
+  row.append(tg);
+  row.append(mk("💬 Ask chatbot", () => { profile.year = profile.year || 5; profile.subj = s; subj = s; profile.unit = null; pending = null; mode = "idle"; openChat(); say("Let’s study " + cap(s) + ". " + (L.length ? askUnit() : ready())); }));
+  c.append(row, prow); grid.append(c);
 }
 const PAPER = {
  title: "Integrated humanities – Practice Mock 1", sub: "MYP 5 · Individuals and societies",
