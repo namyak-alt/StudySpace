@@ -751,7 +751,7 @@ function openExam(idx){
       const U = UNITS[name] || [], nTop = U.reduce((n, u) => n + u.x.length, 0), up = arr(v).length, fm = FULL.filter(p => p.subj === key).length;
       const cards = (FCARDS[name] || []).reduce((n, x) => n + x.length, 0);
       const a = el("a", "subjcard"); a.href = ROOT + "subjects/" + sl + ".html"; a.style.setProperty("--c", col);
-      a.append(el("span", "ico", ico), el("h3", "", cap2(name)), el("p", "note", U.length + (U.length === 1 ? " unit" : " units") + " · " + nTop + " topics"), el("p", "stats", up + " unit papers · " + fm + " full mocks · " + (cards || "topic") + " flashcards"), el("span", "go2", "Open " + cap2(name) + " →"));
+      a.append(el("span", "ico", ico), el("h3", "", cap2(name)), el("span", "chip" + ({mathematics: 1, sciences: 1}[name] ? "" : " none"), {mathematics: "Extended mathematics", sciences: "Integrated sciences"}[name] || ""), el("p", "note", U.length + (U.length === 1 ? " unit" : " units") + " · " + nTop + " topics"), el("p", "stats", up + " unit papers · " + fm + " full mocks · " + (cards || "topic") + " flashcards"), el("span", "go2", "Open " + cap2(name) + " →"));
       g.append(a); }
     const np = document.getElementById("npapers"); if (np) np.textContent = PAPERS.length;
   }
@@ -804,7 +804,7 @@ function openExam(idx){
     const box = document.getElementById("exlist");
     for (const [name, ico, col, v, key, sl] of SITE_SUBJECTS){
       const sets = FULL.filter(p => p.subj === key); if (!sets.length) continue;
-      const c = el("div", "exsub"); c.style.setProperty("--c", col); c.append(el("h3", "", ico + " " + cap2(name))); const real = {maths: "Real exam: on-screen, about 2 hours", sci: "Real exam: on-screen, about 2 hours", is: "Real exam: on-screen, about 2 hours", ll: "Real exam: on-screen, about 2 hours", la: "Real exam: on-screen, about 1 h 45 min (check your session schedule)", design: "Real assessment: ePortfolio. These sets are extra practice.", arts: "Real assessment: ePortfolio. These sets are extra practice.", phe: "Real assessment: ePortfolio. These sets are extra practice."}[key]; if (real) c.append(el("p", "note", real + " · Practice sets here: " + (FULL.find(p => p.subj === key) || {}).mins + " min."));
+      const c = el("div", "exsub"); c.style.setProperty("--c", col); c.append(el("h3", "", ico + " " + cap2(name))); const real = {maths: "Extended mathematics · real exam: on-screen, about 2 hours", sci: "Integrated sciences · real exam: on-screen, about 2 hours", is: "Real exam: on-screen, about 2 hours", ll: "Real exam: on-screen, about 2 hours", la: "Real exam: on-screen, about 1 h 45 min (check your session schedule)", design: "Real assessment: ePortfolio. These sets are extra practice.", arts: "Real assessment: ePortfolio. These sets are extra practice.", phe: "Real assessment: ePortfolio. These sets are extra practice."}[key]; if (real) c.append(el("p", "note", real + " · Practice sets here: " + (FULL.find(p => p.subj === key) || {}).mins + " min."));
       const row = el("div", "exsets");
       sets.forEach((p, i) => { const a = el("a", "exset"); a.href = ROOT + "paper.html?t=" + encodeURIComponent(p.title) + "&exam=1"; a.append(el("b", "", "Exam Set " + (i + 1)), el("small", "", p.mins + " min · " + (metaOf(p, "Total") || ""))); row.append(a); });
       c.append(row); box.append(c); }
